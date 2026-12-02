@@ -374,24 +374,87 @@ $('#eForm').addEventListener('keydown', function (e) {
 var bcSeq = { add: 0, edit: 0 }, bcTimer = { add: null, edit: null };
 function bcCheck(mode) {
   var form = mode === 'add' ? '#addForm' : '#eForm', box = $(mode === 'add' ? '#addBc' : '#eBc');
-  var fields = [['packBar', 'เลขบาร์แพ็ค'], ['unitBar', 'เลขบาร์เดี่ยว']].map(function (f) {
+  var fields = [['packBar', 'เลขบาร์แพ็ค', 'บาร์แพ็ค'], ['unitBar', 'เลขบาร์เดี่ยว', 'บาร์เดี่ยว']].map(function (f) {
     var i = document.querySelector(form + ' input[data-k="' + f[0] + '"]');
-    return { label: f[1], code: i ? i.value.trim() : '' };
-  }).filter(function (f) { return f.code.length >= 5; });
+    return { key: f[0], label: f[1], shortLabel: f[2], code: i ? i.value.trim() : '' };
+  }).filter(function (f) { return f.code.replace(/[\s'"pP]+/g, '').length >= 5; });
   var seq = ++bcSeq[mode];
   if (!fields.length) { box.innerHTML = ''; return; }
   var ex = mode === 'edit' && editing ? [editing.c.sheet, editing.item.r] : ['', 0];
   Promise.all(fields.map(function (f) {
-    return call('findBarcode', f.code, ex[0], ex[1]).then(function (r) { return { f: f, r: r }; });
+    return Promise.all([
+      call('findBarcode', f.code, ex[0], ex[1]),
+      call('barcodeStockLookup', f.code).catch(function () { return []; })
+    ]).then(function (pair) { return { f: f, r: pair[0] || [], stock: Array.isArray(pair[1]) ? pair[1] : [] }; });
   })).then(function (all) {
     if (seq !== bcSeq[mode]) return;                      // ผลเก่า ข้าม
-    box.innerHTML = all.map(function (x) {
+    var dupHtml = all.map(function (x) {
       if (!x.r.length) return '<div class="good">' + esc(x.f.label) + ' ' + esc(x.f.code) + ': ไม่พบในระบบ ใช้ได้</div>';
       return x.r.map(function (m) {
         return '<div class="bad">' + esc(x.f.label) + ' ' + esc(x.f.code) + ' มีในระบบแล้ว (' + esc(m.field) + '): ' + esc(m.name) +
           ' [' + esc(m.sheet) + (m.cat ? ' / ' + esc(m.cat) : '') + '] <a href="#" data-go="1" data-s="' + esc(m.sheet) + '" data-c="' + esc(m.cat) + '" data-r="' + m.row + '">ไปที่รายการ</a></div>';
       }).join('');
     }).join('');
+
+    var sugMap = new Map();
+    all.forEach(function (x) {
+      (x.stock || []).forEach(function (item) {
+        if (!item || !item.name) return;
+        var mk = String(item.name).trim().toLowerCase() + '|' + String(item.partner || '').trim();
+        var cur = sugMap.get(mk);
+        if (!cur) {
+          cur = {
+            name: String(item.name).trim(),
+            partner: String(item.partner || '').trim(),
+            group: String(item.group || '').trim(),
+            code: String(item.code || '').trim(),
+            branches: Array.isArray(item.branches) ? item.branches.slice() : [],
+            sources: [x.f.shortLabel]
+          };
+          sugMap.set(mk, cur);
+        } else {
+          if (cur.sources.indexOf(x.f.shortLabel) < 0) cur.sources.push(x.f.shortLabel);
+          if (Array.isArray(item.branches)) {
+            item.branches.forEach(function (b) { if (cur.branches.indexOf(b) < 0) cur.branches.push(b); });
+          }
+        }
+      });
+    });
+
+    var nameInput = document.querySelector(form + ' input[data-k="name"]');
+    var curName = nameInput ? nameInput.value.trim() : '';
+    var sugList = Array.from(sugMap.values());
+    var sugHtml = '';
+    if (sugList.length) {
+      sugHtml = '<div class="bc-sys-box">' +
+        '<div class="bc-sys-head">พบชื่อสินค้าในระบบ (' + sugList.length + ' รายการ) — กดเพื่อเลือกใช้ชื่อนี้</div>' +
+        '<div class="bc-sys-list">' +
+        sugList.map(function (s) {
+          var picked = curName && curName === s.name;
+          var meta = [];
+          if (s.code) meta.push('รหัสในสต็อก: ' + s.code);
+          if (s.partner) meta.push('คู่ค้า: ' + s.partner);
+          if (s.group) meta.push('หมวดสต็อก: ' + s.group);
+          if (s.branches.length) meta.push('สาขา: ' + s.branches.slice(0, 4).join(', ') + (s.branches.length > 4 ? ' +' + (s.branches.length - 4) : ''));
+          return '<button type="button" class="bc-sys-item' + (picked ? ' is-picked' : '') + '"' +
+            ' data-bc-pick="' + mode + '"' +
+            ' data-bc-name="' + esc(s.name) + '"' +
+            ' data-bc-partner="' + esc(s.partner) + '">' +
+            '<span class="bc-sys-main">' +
+              '<span class="bc-sys-top">' +
+                s.sources.map(function (lb) { return '<span class="bc-sys-tag">' + esc(lb) + '</span>'; }).join('') +
+                '<strong class="bc-sys-name">' + esc(s.name) + '</strong>' +
+              '</span>' +
+              (meta.length ? '<span class="bc-sys-meta">' + esc(meta.join(' · ')) + '</span>' : '') +
+            '</span>' +
+            '<span class="bc-sys-act">' + (picked ? '✓ เลือกแล้ว' : 'เลือกชื่อนี้') + '</span>' +
+          '</button>';
+        }).join('') +
+        '</div></div>';
+    } else {
+      sugHtml = '<div class="bc-sys-empty">ไม่พบชื่อสินค้าในข้อมูลสต็อกสำหรับเลขบาร์ที่กรอก</div>';
+    }
+    box.innerHTML = dupHtml + sugHtml;
   }).catch(function () { if (seq === bcSeq[mode]) box.innerHTML = ''; });
 }
 function bcSchedule(mode, e) {
@@ -401,14 +464,55 @@ function bcSchedule(mode, e) {
 }
 $('#addForm').addEventListener('input', function (e) { bcSchedule('add', e); });
 $('#eForm').addEventListener('input', function (e) { bcSchedule('edit', e); });
+document.addEventListener('click', function (e) {
+  var pick = e.target.closest('button[data-bc-pick]'); if (!pick) return;
+  e.preventDefault();
+  var mode = pick.dataset.bcPick;
+  var form = mode === 'add' ? '#addForm' : '#eForm';
+  var nameInp = document.querySelector(form + ' input[data-k="name"]');
+  var partnerInp = document.querySelector(form + ' input[data-k="partner"]');
+  var chosenName = pick.dataset.bcName || '';
+  var chosenPartner = pick.dataset.bcPartner || '';
+  if (nameInp && chosenName) {
+    nameInp.value = chosenName;
+    nameInp.focus();
+  }
+  if (partnerInp && !partnerInp.value.trim() && chosenPartner) {
+    partnerInp.value = chosenPartner;
+  }
+  var wrap = pick.closest('.bc-sys-list');
+  if (wrap) {
+    wrap.querySelectorAll('button[data-bc-pick]').forEach(function (btn) {
+      var on = btn === pick;
+      btn.classList.toggle('is-picked', on);
+      var act = btn.querySelector('.bc-sys-act');
+      if (act) act.textContent = on ? '✓ เลือกแล้ว' : 'เลือกชื่อนี้';
+    });
+  }
+});
 document.addEventListener('click', async function (e) {
   var a = e.target.closest('a[data-go]'); if (!a) return;
   e.preventDefault();
   var key = a.dataset.s + '|' + a.dataset.c;
+  var rowId = Number(a.dataset.r);
   closeEdit();
   $('#q').value = '';
   try {
-    await selectCat(key);
+    var targetKey = S.cats.some(function (x) { return x.key === key; }) ? key : allCat().key;
+    await selectCat(targetKey);
+    var c = curCat();
+    var item = S.data && S.data.rows ? S.data.rows.find(function (x) { return Number(x.r) === rowId; }) : null;
+    if (!item && targetKey !== allCat().key) {
+      await selectCat(allCat().key);
+      c = curCat();
+      item = S.data && S.data.rows ? S.data.rows.find(function (x) { return Number(x.r) === rowId; }) : null;
+    }
+    if (c && item && S.me && S.me.role === 'admin') {
+      openEdit(c, item);
+      return;
+    }
+    var dataTab = document.querySelector('.tab[data-t="data"]');
+    if (dataTab) dataTab.click();
     var tr = document.querySelector('#tbody tr[data-r="' + a.dataset.r + '"]');
     if (tr) { tr.scrollIntoView({ block: 'center' }); tr.classList.add('flash'); }
   } catch (err) { toast(err.message, true); }
