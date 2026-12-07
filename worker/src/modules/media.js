@@ -4,6 +4,7 @@ import { cors } from '../core/response.js';
 import { API } from '../core/registry.js';
 import { auth, authPerm, failCount } from './auth.js';
 import { appendLog } from '../core/logging.js';
+import { branchKey, branchLogSuffix, branchOf } from '../core/branch.js';
 
 async function saveFile(C, mime, b64) {
   const fid = uuid().replace(/-/g, ''), ops = [];
@@ -52,12 +53,13 @@ async function serveFile(C, fid) {
 const bannerUrl = (C, id) => C.base + '/file/' + id;
 
 async function bannerSettings(C) {
-  const m = await kvMany(C, ['BANNER_SPEED', 'BANNER_PER_VIEW', 'BANNER_HEIGHT_PCT']);
-  return { speed: numSetting(m.BANNER_SPEED, 1, 60, BANNER_DEF.speed, false), perView: numSetting(m.BANNER_PER_VIEW, 0, BANNER_DEF.perMax, BANNER_DEF.per, true), heightPct: numSetting(m.BANNER_HEIGHT_PCT, 30, 100, BANNER_DEF.h, true) };
+  const kSpeed = branchKey(C, 'BANNER_SPEED'), kPer = branchKey(C, 'BANNER_PER_VIEW'), kH = branchKey(C, 'BANNER_HEIGHT_PCT');
+  const m = await kvMany(C, [kSpeed, kPer, kH]);
+  return { speed: numSetting(m[kSpeed], 1, 60, BANNER_DEF.speed, false), perView: numSetting(m[kPer], 0, BANNER_DEF.perMax, BANNER_DEF.per, true), heightPct: numSetting(m[kH], 30, 100, BANNER_DEF.h, true) };
 }
 
 async function readBanners(C) {
-  return (await all(C, 'SELECT id,title,link,visible,ts,who FROM banners ORDER BY pos')).map(b => ({ id: b.id, title: b.title || '', link: b.link || '', show: !!b.visible, ts: b.ts || 0, by: b.who || '' }));
+  return (await all(C, 'SELECT id,title,link,visible,ts,who FROM banners WHERE branch=? ORDER BY pos', branchOf(C))).map(b => ({ id: b.id, title: b.title || '', link: b.link || '', show: !!b.visible, ts: b.ts || 0, by: b.who || '' }));
 }
 
 async function publicBanners(C) {
@@ -101,9 +103,10 @@ API.addBanner = async (C, token, p) => {
   const link = checkLink(p.link), data = checkB64(p.data, MAX_BANNER_BYTES, 'รูป');
   const title = str(p.name).replace(/\.[^.]+$/, '').slice(0, 100);
   const id = await saveFile(C, mime, data);
-  const pos = ((await one(C, 'SELECT MAX(pos) AS m FROM banners')).m || 0) + 1;
+  const br = branchOf(C);
+  const pos = ((await one(C, 'SELECT MAX(pos) AS m FROM banners WHERE branch=?', br)).m || 0) + 1;
   try {
-    await run(C, 'INSERT INTO banners(id,pos,title,link,visible,ts,who,mime) VALUES(?,?,?,?,1,?,?,?)', id, pos, title, link, now(), me.name, mime);
+    await run(C, 'INSERT INTO banners(id,pos,title,link,visible,ts,who,mime,branch) VALUES(?,?,?,?,1,?,?,?,?)', id, pos, title, link, now(), me.name, mime, br);
   } catch (e) { try { await dropFile(C, id); } catch (_) {} throw e; }
   await appendLog(C, me.name, 'Banner', '', 'เพิ่ม Banner', title || id);
   return { ok: true, id };
@@ -111,23 +114,24 @@ API.addBanner = async (C, token, p) => {
 
 API.updateBanner = async (C, token, id, p) => {
   const me = await auth(C, token, true); p = p || {}; id = str(id);
-  const b = await one(C, 'SELECT * FROM banners WHERE id=?', id);
+  const b = await one(C, 'SELECT * FROM banners WHERE id=? AND branch=?', id, branchOf(C));
   if (!b) throw new Error('ไม่พบ Banner นี้ (อาจถูกลบไปแล้ว)');
   const detail = []; let title = b.title, link = b.link, vis = b.visible;
   if (p.title !== undefined) { title = str(p.title).slice(0, 100); detail.push('ชื่อ'); }
   if (p.link !== undefined) { link = checkLink(p.link); detail.push('ลิงก์'); }
   if (p.show !== undefined) { vis = p.show ? 1 : 0; detail.push(p.show ? 'แสดง' : 'ซ่อน'); }
   if (title === b.title && link === b.link && vis === b.visible) return { ok: true };
-  await run(C, 'UPDATE banners SET title=?, link=?, visible=? WHERE id=?', title, link, vis, id);
+  await run(C, 'UPDATE banners SET title=?, link=?, visible=? WHERE id=? AND branch=?', title, link, vis, id, branchOf(C));
   await appendLog(C, me.name, 'Banner', '', 'แก้ไข Banner', title + ' (' + detail.join(', ') + ')');
   return { ok: true };
 };
 
 API.moveBanner = async (C, token, id, dir) => {
   await auth(C, token, true); id = str(id); dir = Number(dir) < 0 ? -1 : 1;
-  const b = await one(C, 'SELECT id,pos FROM banners WHERE id=?', id);
+  const br = branchOf(C);
+  const b = await one(C, 'SELECT id,pos FROM banners WHERE id=? AND branch=?', id, br);
   if (!b) throw new Error('ไม่พบ Banner นี้ (อาจถูกลบไปแล้ว)');
-  const o = dir < 0 ? await one(C, 'SELECT id,pos FROM banners WHERE pos<? ORDER BY pos DESC LIMIT 1', b.pos) : await one(C, 'SELECT id,pos FROM banners WHERE pos>? ORDER BY pos ASC LIMIT 1', b.pos);
+  const o = dir < 0 ? await one(C, 'SELECT id,pos FROM banners WHERE branch=? AND pos<? ORDER BY pos DESC LIMIT 1', br, b.pos) : await one(C, 'SELECT id,pos FROM banners WHERE branch=? AND pos>? ORDER BY pos ASC LIMIT 1', br, b.pos);
   if (!o) return { ok: true };
   await batch(C, [stmt(C, 'UPDATE banners SET pos=? WHERE id=?', o.pos, b.id), stmt(C, 'UPDATE banners SET pos=? WHERE id=?', b.pos, o.id)]);
   return { ok: true };
@@ -135,9 +139,9 @@ API.moveBanner = async (C, token, id, dir) => {
 
 API.deleteBanner = async (C, token, id) => {
   const me = await auth(C, token, true); id = str(id);
-  const b = await one(C, 'SELECT title FROM banners WHERE id=?', id);
+  const b = await one(C, 'SELECT title FROM banners WHERE id=? AND branch=?', id, branchOf(C));
   if (!b) throw new Error('ไม่พบ Banner นี้ (อาจถูกลบไปแล้ว)');
-  await batch(C, [stmt(C, 'DELETE FROM banners WHERE id=?', id), stmt(C, 'DELETE FROM files WHERE fid=?', id)]);
+  await batch(C, [stmt(C, 'DELETE FROM banners WHERE id=? AND branch=?', id, branchOf(C)), stmt(C, 'DELETE FROM files WHERE fid=?', id)]);
   await appendLog(C, me.name, 'Banner', '', 'ลบ Banner', b.title || id);
   return { ok: true };
 };
@@ -147,7 +151,7 @@ async function setBannerNum(C, token, key, v, min, max, round, errMsg, action, l
   v = Number(v); if (round) v = Math.round(v);
   if (!(v >= min && v <= max)) throw new Error(errMsg);
   if (!round) v = Math.round(v * 10) / 10;
-  await kvSet(C, key, v);
+  await kvSet(C, branchKey(C, key), v);
   await appendLog(C, me.name, 'Banner', '', action, logText(v));
   return v;
 }
@@ -158,10 +162,10 @@ API.setBannerPerView = async (C, token, n) => ({ ok: true, perView: await setBan
 
 API.setBannerHeight = async (C, token, pct) => ({ ok: true, heightPct: await setBannerNum(C, token, 'BANNER_HEIGHT_PCT', pct, 30, 100, true, 'ความสูงต้องอยู่ระหว่าง 30–100 %', 'ตั้งความสูง Banner', x => x + ' % ของกรอบ') });
 
-const soundLog = (C, who, action, detail) => appendLog(C, who, 'Sound', '', action, detail);
+const soundLog = (C, who, action, detail) => appendLog(C, who, 'Sound', '', action + branchLogSuffix(C), detail);
 
 async function readSounds(C) {
-  return (await all(C, 'SELECT * FROM sounds ORDER BY rid')).map(r => ({ row: r.rid, type: str(r.type), code: str(r.code), label: str(r.label), id: str(r.fid), file: str(r.fname), value: str(r.value), on: !!r.enabled, ts: r.ts || 0, by: str(r.who) }))
+  return (await all(C, "SELECT * FROM sounds WHERE branch IN (?, 'all') ORDER BY rid", branchOf(C))).map(r => ({ row: r.rid, type: str(r.type), code: str(r.code), label: str(r.label), id: str(r.fid), file: str(r.fname), value: str(r.value), on: !!r.enabled, ts: r.ts || 0, by: str(r.who), branch: str(r.branch) || 'center', allBranches: str(r.branch) === 'all' }))
     .filter(x => x.type && x.code);
 }
 
@@ -197,9 +201,9 @@ API.soundLog = async (C, token, action, detail) => { const me = await authPerm(C
 API.soundScheduleLog = async (C, time, key, kind, skipped) => {
   time = str(time); key = str(key); kind = str(kind).slice(0, 60);
   if (!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time)) return false;
-  const snd = await one(C, "SELECT label FROM sounds WHERE type IN ('ปุ่ม','เสียงตามเวลา') AND code=? LIMIT 1", key);
+  const snd = await one(C, "SELECT label FROM sounds WHERE branch IN (?, 'all') AND type IN ('ปุ่ม','เสียงตามเวลา') AND code=? LIMIT 1", branchOf(C), key);
   if (!snd) return false;
-  const ck = 'schlog:' + new Date(now() + 7 * 3600e3).toISOString().slice(0, 10) + time + ':' + kind;
+  const ck = 'schlog:' + branchOf(C) + ':' + new Date(now() + 7 * 3600e3).toISOString().slice(0, 10) + time + ':' + kind;
   if (await failCount(C, ck)) return false;
   await run(C, 'INSERT INTO fails(k,n,until) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET n=excluded.n, until=excluded.until', ck, 1, now() + 120000);
   await soundLog(C, 'TV', skipped ? 'ข้ามประกาศตามเวลา' : 'ประกาศตามเวลา', (kind || 'ตามเวลา') + ' · เวลา ' + time + ' · เสียง ' + (snd.label || key) + ' (รหัส ' + key + ')' + (skipped ? ' · ข้ามเพราะมีประกาศอื่นกำลังเล่น' : ''));
@@ -230,7 +234,8 @@ API.saveSound = async (C, token, p) => {
     data = checkB64(f.data, MAX_SOUND_BYTES, 'ไฟล์เสียง');
   }
   const on = str(p.status) !== 'ปิด';
-  const list = await readSounds(C); let old = null;
+  const targetBranch = !SOUND_NOFILE[type] && (p.allBranches === true || p.allBranches === 'true') ? 'all' : branchOf(C);
+  const list = targetBranch === 'all' ? (await all(C, 'SELECT * FROM sounds ORDER BY rid')).map(r => ({ row: r.rid, type: str(r.type), code: str(r.code), label: str(r.label), id: str(r.fid), file: str(r.fname), value: str(r.value), on: !!r.enabled, ts: r.ts || 0, by: str(r.who), branch: str(r.branch) || 'center', allBranches: str(r.branch) === 'all' })).filter(x => x.type && x.code) : await readSounds(C); let old = null;
   for (const x of list) { if (x.row === row) old = x; else if (x.type === type && x.code === code) throw new Error('มีรหัสนี้ในประเภท "' + type + '" แล้ว'); }
   if (row && !old) throw new Error('ไม่พบแถวที่ต้องการแก้ไข');
   let fid = old ? old.id : '', fname = old ? old.file : '';
@@ -239,8 +244,8 @@ API.saveSound = async (C, token, p) => {
   let rid = row;
   try {
     const ops = [row
-      ? stmt(C, 'UPDATE sounds SET type=?,code=?,label=?,fid=?,fname=?,value=?,enabled=?,ts=?,who=? WHERE rid=?', type, code, label, fid, fname, value, on ? 1 : 0, now(), me.name, row)
-      : stmt(C, 'INSERT INTO sounds(type,code,label,fid,fname,value,enabled,ts,who) VALUES(?,?,?,?,?,?,?,?,?)', type, code, label, fid, fname, value, on ? 1 : 0, now(), me.name)];
+      ? stmt(C, "UPDATE sounds SET type=?,code=?,label=?,fid=?,fname=?,value=?,enabled=?,ts=?,who=?,branch=? WHERE rid=? AND branch IN (?, 'all')", type, code, label, fid, fname, value, on ? 1 : 0, now(), me.name, targetBranch, row, branchOf(C))
+      : stmt(C, 'INSERT INTO sounds(type,code,label,fid,fname,value,enabled,ts,who,branch) VALUES(?,?,?,?,?,?,?,?,?,?)', type, code, label, fid, fname, value, on ? 1 : 0, now(), me.name, targetBranch)];
     if (old && old.id && old.id !== fid) ops.push(stmt(C, 'DELETE FROM files WHERE fid=?', old.id));
     const saved = await batch(C, ops);
     if (!row) rid = saved[0].meta.last_row_id;
@@ -256,7 +261,7 @@ API.deleteSound = async (C, token, row, code) => {
   const me = await auth(C, token, true); row = Number(row) || 0;
   const x = (await readSounds(C)).filter(r => r.row === row)[0];
   if (!x || x.code !== str(code)) throw new Error('ไม่พบรายการ (ข้อมูลอาจเปลี่ยนไปแล้ว กรุณาโหลดใหม่)');
-  await batch(C, [stmt(C, 'DELETE FROM sounds WHERE rid=?', row), stmt(C, 'DELETE FROM files WHERE fid=?', x.id || '-')]);
+  await batch(C, [stmt(C, "DELETE FROM sounds WHERE rid=? AND branch IN (?, 'all')", row, branchOf(C)), stmt(C, 'DELETE FROM files WHERE fid=?', x.id || '-')]);
   await soundLog(C, me.name, 'ลบเสียง', x.type + ' ' + x.code + (x.label ? ' (' + x.label + ')' : ''));
   return { ok: true };
 };

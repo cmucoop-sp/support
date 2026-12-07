@@ -20,7 +20,7 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS market_data (n INTEGER PRIMARY KEY, data TEXT)'   // แบ่งสถานะตลาดเป็นก้อน ไม่ให้เกินขนาดแถว D1
 ];
 
-const SCHEMA_VERSION = 'user-links-1';
+const SCHEMA_VERSION = 'branch-media-1';
 
 SCHEMA.push(
   'CREATE TABLE IF NOT EXISTS write_revisions (scope TEXT PRIMARY KEY, revision INTEGER NOT NULL CONSTRAINT revision_conflict CHECK(revision>=0))',
@@ -146,6 +146,21 @@ async function ensureSchema(db) {
             const after = (await db.prepare('PRAGMA table_info(barcode_items)').all()).results || [];
             if (!after.some(c => c.name === 'perPack')) throw e;
           }
+        }
+        for (const [tbl, idxSql] of [
+          ['banners', 'CREATE INDEX IF NOT EXISTS banners_branch ON banners(branch, pos)'],
+          ['sounds', 'CREATE INDEX IF NOT EXISTS sounds_branch ON sounds(branch, rid)'],
+          ['music_queue', 'CREATE INDEX IF NOT EXISTS mq_branch_status ON music_queue(branch, status, seq)']
+        ]) {
+          const tcols = (await db.prepare('PRAGMA table_info(' + tbl + ')').all()).results || [];
+          if (!tcols.some(c => c.name === 'branch')) {
+            try { await db.prepare("ALTER TABLE " + tbl + " ADD COLUMN branch TEXT NOT NULL DEFAULT 'center'").run(); }
+            catch (e) {
+              const after = (await db.prepare('PRAGMA table_info(' + tbl + ')').all()).results || [];
+              if (!after.some(c => c.name === 'branch')) throw e;
+            }
+          }
+          await db.prepare(idxSql).run();
         }
         await db.prepare('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v WHERE kv.v<>excluded.v').bind('SCHEMA_VERSION', SCHEMA_VERSION).run();
         return true;

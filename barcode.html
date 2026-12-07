@@ -14,13 +14,11 @@
 <link href="assets/css/shared/fonts.css?v=16.2" rel="stylesheet"/>
 <script src="assets/vendor/xlsx.full.min.js"></script>
 <link href="assets/css/shared/a11y.css?v=16.2" rel="stylesheet"/>
-<link href="assets/css/shared/app.css?v=16.2" rel="stylesheet"/><link href="assets/css/shared/workspace-ui.css?v=16.2" rel="stylesheet"/><script src="assets/js/shared/workspace-ui.js?v=16.2" defer></script>
+<link href="assets/css/shared/app.css?v=17.2" rel="stylesheet"/><link href="assets/css/shared/workspace-ui.css?v=17.2" rel="stylesheet"/><script src="assets/js/shared/workspace-ui.js?v=17.2" defer></script>
 <link rel="stylesheet" href="assets/css/pages/barcode.css?v=16.26">
-<link rel="stylesheet" href="assets/css/shared/dashboard-v16.css?v=16.7">
-<script src="assets/js/shared/dashboard-v16.js?v=16.7" defer></script>
-<meta name="theme-color" content="#ede5fa">
-<link rel="stylesheet" href="assets/css/shared/back-navigation.css?v=16.8">
-<script src="assets/js/shared/back-navigation.js?v=16.8" defer></script>
+<link rel="stylesheet" href="assets/css/shared/dashboard-v16.css?v=17.2">
+<script src="assets/js/shared/dashboard-v16.js?v=17.2" defer></script>
+<meta name="theme-color" content="#fafafa">
 </head>
 <body data-dashboard="barcode" data-workspace="barcode" class="locked "><a class="wcag-skip" href="#wcag-main">ข้ามไปยังเนื้อหาหลัก</a>
 <header class="top" role="banner">
@@ -31,7 +29,7 @@
 <button class="btn ghost small" id="btnLogout">ออกจากระบบ</button>
 </header>
 <div class="layout single">
-<main id="wcag-main"><div class="workspace-intro"><div><span class="workspace-eyebrow">CMUCOOP WORKSPACE</span><h2>จัดการบาร์เดี่ยว / บาร์แพ็ค</h2><p>ค้นหารายการ เลือกหมวด จับคู่บาร์เดี่ยว/บาร์แพ็คจากชื่อที่คล้ายกัน หรือจัดพิมพ์รายงาน</p></div></div><div class="workspace-stats barcode-stats" id="barcodeStats" aria-label="สรุปรายการบาร์โค้ด"></div>
+<main id="wcag-main"><div class="workspace-intro"><div><span class="workspace-eyebrow">ระบบงานสหกรณ์ มช.</span><h2>จัดการบาร์เดี่ยว / บาร์แพ็ค</h2><p>ค้นหารายการ เลือกหมวด จับคู่บาร์เดี่ยว/บาร์แพ็คจากชื่อที่คล้ายกัน หรือจัดพิมพ์รายงาน</p></div></div><div class="workspace-stats barcode-stats" id="barcodeStats" aria-label="สรุปรายการบาร์โค้ด"></div>
 <nav class="tabs">
 <button class="tab on" data-t="data">รายการสินค้า</button><button class="tab" data-t="manage">เพิ่มและนำเข้า <span class="tab-badge hidden" id="bcTempBadge">0</span></button><button class="tab" data-t="print">ปริ้นรายงาน</button>
 </nav>
@@ -115,7 +113,7 @@
   </summary>
   <div class="pq-acc-body">
     <div class="row" style="justify-content:flex-end;margin-bottom:10px">
-      <button class="btn ghost small" type="button" hidden id="btnOpenPairTab">จับคู่บาร์เดี่ยว / บาร์แพ็ค</button>
+      <button class="btn ghost small" type="button" hidden id="btnOpenPairTab" hidden>จับคู่บาร์เดี่ยว / บาร์แพ็ค</button>
       <select aria-label="รูปแบบชีตส่งออก Excel" id="bcExpSheetMode" style="width:auto"><option value="single">ส่งออก: รวมทุกหมวดในชีตเดียว</option><option value="split">ส่งออก: แยกชีตตามหมวด</option></select>
       <button class="btn ghost small" id="bcExpBtn">ส่งออก Excel</button>
       <button class="btn ghost small" id="bcBkBtn">สำเนา</button>

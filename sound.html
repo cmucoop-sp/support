@@ -8,19 +8,18 @@
 <meta content="width=device-width, initial-scale=1" name="viewport"/>
 <title>ระบบเสียงประกาศ · CMUCOOP</title>
 <link href="assets/images/logo.png" rel="icon" type="image/png"/>
-<script src="assets/js/shared/gas-shim.js?v=16.2"></script>
+<script src="assets/js/shared/media-branch.js?v=17.4"></script>
+<script src="assets/js/shared/gas-shim.js?v=17.3"></script>
 <script src="assets/js/shared/page-url.js?v=16.2"></script>
 <base target="_top"/>
 <link href="assets/css/shared/fonts.css?v=16.2" rel="stylesheet"/>
 <script src="assets/vendor/mqtt.min.js"></script>
 <link rel="stylesheet" href="assets/css/pages/sound.css?v=16.2">
 <link href="assets/css/shared/a11y.css?v=16.2" rel="stylesheet"/>
-<link href="assets/css/shared/app.css?v=16.2" rel="stylesheet"/>
-<link rel="stylesheet" href="assets/css/shared/dashboard-v16.css?v=16.7">
-<script src="assets/js/shared/dashboard-v16.js?v=16.7" defer></script>
-<meta name="theme-color" content="#ede5fa">
-<link rel="stylesheet" href="assets/css/shared/back-navigation.css?v=16.8">
-<script src="assets/js/shared/back-navigation.js?v=16.8" defer></script>
+<link href="assets/css/shared/app.css?v=17.3" rel="stylesheet"/>
+<link rel="stylesheet" href="assets/css/shared/dashboard-v16.css?v=17.3">
+<script src="assets/js/shared/dashboard-v16.js?v=17.3" defer></script>
+<meta name="theme-color" content="#fafafa">
 </head>
 <body data-dashboard="sound" class="locked " data-nav="sound"><a class="wcag-skip" href="#wcag-main">ข้ามไปยังเนื้อหาหลัก</a>
 <!-- ========== ระบบเสียงประกาศ ========== -->
@@ -28,7 +27,7 @@
 <header class="phead" role="banner">
 <h1>ระบบเสียงประกาศ</h1>
 <span class="me" id="sMe"></span>
-<button class="btn ghost small hidden" id="sGoCfg"> ตั้งค่าเสียง</button>
+<button class="btn ghost small hidden" id="sGoCfg" data-v16-dup="1"> ตั้งค่าเสียง</button>
 <button class="btn ghost small" id="sHome">เมนูหลัก</button>
 <button class="btn ghost small js-logout">ออกจากระบบ</button>
 </header>
@@ -38,7 +37,7 @@
 <button class="stab" data-st="timed">เสียงตามเวลา</button>
 <button class="stab" data-st="staff">เรียกพนักงาน</button>
 </nav>
-<div class="sbox" id="sStatus">กำลังเชื่อมต่อระบบส่งสัญญาณ…</div>
+<div class="sound-top-bar"><div class="branch-bar" id="soundBranchBar"></div><div class="sbox" id="sStatus">กำลังเชื่อมต่อระบบส่งสัญญาณ…</div></div>
 <section id="s-send" style="display:grid;gap:14px">
 <div class="card"><h3>ระบบปุ่มประกาศ</h3><div class="muted" style="margin-bottom:10px">กดปุ่มเลขเพื่อส่งเสียงประกาศไปที่ TV ทันที</div><div class="kgrid" id="sKeys"></div></div>
 <div class="card">

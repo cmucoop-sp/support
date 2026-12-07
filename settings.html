@@ -8,7 +8,8 @@
 <meta content="width=device-width, initial-scale=1" name="viewport"/>
 <title>ตั้งค่า · CMUCOOP</title>
 <link href="assets/images/logo.png" rel="icon" type="image/png"/>
-<script src="assets/js/shared/gas-shim.js?v=16.9"></script>
+<script src="assets/js/shared/media-branch.js?v=17.5"></script>
+<script src="assets/js/shared/gas-shim.js?v=17.5"></script>
 <script src="assets/js/pages/tv-designer.js?v=16.2"></script>
 <script src="assets/js/shared/page-url.js?v=16.2"></script>
 <base target="_top"/>
@@ -16,13 +17,11 @@
 <script src="assets/vendor/mqtt.min.js"></script>
 <link rel="stylesheet" href="assets/css/pages/settings.css?v=16.12">
 <link href="assets/css/shared/a11y.css?v=16.2" rel="stylesheet"/>
-<link href="assets/css/shared/app.css?v=16.2" rel="stylesheet"/>
+<link href="assets/css/shared/app.css?v=17.3" rel="stylesheet"/>
 <link href="assets/css/pages/tv-designer.css?v=16.2" rel="stylesheet"/>
-<link rel="stylesheet" href="assets/css/shared/dashboard-v16.css?v=16.7">
-<script src="assets/js/shared/dashboard-v16.js?v=16.7" defer></script>
-<meta name="theme-color" content="#ede5fa">
-<link rel="stylesheet" href="assets/css/shared/back-navigation.css?v=16.8">
-<script src="assets/js/shared/back-navigation.js?v=16.8" defer></script>
+<link rel="stylesheet" href="assets/css/shared/dashboard-v16.css?v=17.3">
+<script src="assets/js/shared/dashboard-v16.js?v=17.3" defer></script>
+<meta name="theme-color" content="#fafafa">
 </head>
 <body data-dashboard="settings" class="locked " data-nav="settings"><a class="wcag-skip" href="#wcag-main">ข้ามไปยังเนื้อหาหลัก</a>
 <!-- ========== ตั้งค่า (Admin) : รวมทุกการตั้งค่าไว้ที่เดียว ========== -->
@@ -117,6 +116,7 @@
 </section>
 <section class="stp hidden" id="st-tv">
 <div class="tv-designer">
+<div class="card st-branch-card"><div class="branch-bar" id="tvBranchBar"></div></div>
 <div class="tv-editor-heading"><div><h2>ตั้งค่าหน้าแสดงผล โฆษณา</h2><p>จัดการหน้าจอ TV และโฆษณาในที่เดียว · ลองปรับแล้วดูผลทันที</p></div><div class="tv-editor-actions"><button class="btn ghost small" id="tvReload" type="button">โหลดค่าที่บันทึก</button><button class="btn ghost small" id="sTvCopy" type="button">คัดลอกลิงก์ TV</button><a class="btn small" id="sTvOpen" href="#" target="_blank" rel="noopener">เปิดจอจริง</a></div></div>
 <input id="sTv" class="sr-only" type="text" readonly aria-label="ลิงก์หน้าจอ TV"/>
 <div class="tv-editor-error" id="tvEditorError" role="alert" hidden></div>
@@ -178,6 +178,7 @@
 </div>
 </section>
 <section class="stp hidden" id="st-sound" style="display:grid;gap:14px">
+<div class="card st-branch-card"><div class="branch-bar" id="soundCfgBranchBar"></div></div>
 <div class="card">
 <h3>หน้ารับสัญญาณสำหรับ TV</h3>
 <div class="row">
@@ -354,6 +355,7 @@
 <label>ไฟล์เสียง (MP3, WAV, M4A, AAC, OGG ไม่เกิน 8 MB)<input accept="audio/*" id="sdFile" type="file"/></label>
 <div class="muted" id="sdCur"></div>
 </div>
+<label id="sdAllBranchesRow" style="display:flex;align-items:center;gap:8px;flex-direction:row;cursor:pointer;color:var(--ink)"><input id="sdAllBranches" type="checkbox"/> ใช้เสียงนี้ทุกสาขา (Center และ S1)</label>
 <div class="addbar">
 <button class="btn" id="sdSave">บันทึก</button>
 <button class="btn ghost" id="sdCancel">ยกเลิก</button>
@@ -393,7 +395,7 @@
 </div>
 <div id="toast" role="status"></div>
 <script src="assets/js/pages/user-link-qr.js?v=16.8"></script>
-<script src="assets/js/pages/settings.js?v=16.14"></script>
+<script src="assets/js/pages/settings.js?v=17.5"></script>
 <script src="assets/js/shared/a11y.js?v=16.2"></script>
 </body>
 </html>

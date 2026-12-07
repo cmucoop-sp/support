@@ -4,6 +4,7 @@ import { bannerSettings } from './media.js';
 import { API } from '../core/registry.js';
 import { auth } from './auth.js';
 import { appendLog } from '../core/logging.js';
+import { branchKey, branchLogSuffix } from '../core/branch.js';
 
 const TV_DEF = { shop: 'ร้านสหกรณ์ มช. (CMU CO-OP)', helloMain: 'ยินดีต้อนรับ', helloSub: '"ขอให้วันนี้เป็นวันที่สดใสสำหรับคุณ"', caption: 'ร้านสหกรณ์ มช. ยินดีให้บริการ',
   bg: '#a07ab8', textColor: '', clockColor: '', shopColor: '', welcomeColor: '', subColor: '', captionColor: '', footColor: '', width: 760, bannerH: 230, receiverH: 430, fontClock: 22, fontShop: 22, fontHello: 22, fontCaption: 22, capSpeed: 80, gap: 14, padTop: 14, logoSize: 84, headGap: 18, gapBanner: null, gapCaption: null, gapReceiver: null, gapFoot: null, bannerW: 0, receiverW: 0, font: 'Sarabun', headLayout: 'side', showClock: true, showLogo: true, showBanner: true,
@@ -65,7 +66,7 @@ function tvNorm(o, strict) {
 }
 
 const tvCfg = async C => {
-  const [raw, banner] = await Promise.all([kvJson(C, 'TV_CFG', {}), bannerSettings(C)]);
+  const [raw, banner] = await Promise.all([kvJson(C, branchKey(C, 'TV_CFG'), {}), bannerSettings(C)]);
   return tvNorm(Object.assign({}, raw, { bannerSpeed: banner.speed, bannerPerView: banner.perView, bannerHeightPct: banner.heightPct }), false);
 };
 
@@ -82,12 +83,12 @@ API.setTvConfig = async (C, token, o) => {
   const stored = Object.assign({}, cfg);
   delete stored.bannerSpeed; delete stored.bannerPerView; delete stored.bannerHeightPct;
   await batch(C, [
-    kvSetStmt(C, 'TV_CFG', JSON.stringify(stored)),
-    kvSetStmt(C, 'BANNER_SPEED', String(cfg.bannerSpeed)),
-    kvSetStmt(C, 'BANNER_PER_VIEW', String(cfg.bannerPerView)),
-    kvSetStmt(C, 'BANNER_HEIGHT_PCT', String(cfg.bannerHeightPct))
+    kvSetStmt(C, branchKey(C, 'TV_CFG'), JSON.stringify(stored)),
+    kvSetStmt(C, branchKey(C, 'BANNER_SPEED'), String(cfg.bannerSpeed)),
+    kvSetStmt(C, branchKey(C, 'BANNER_PER_VIEW'), String(cfg.bannerPerView)),
+    kvSetStmt(C, branchKey(C, 'BANNER_HEIGHT_PCT'), String(cfg.bannerHeightPct))
   ]);
-  await appendLog(C, me.name, 'TV', '', 'ตั้งค่าหน้าแสดงผล โฆษณา', cfg.shop + ' · แบนเนอร์สูง ' + cfg.bannerH + ' · ตัวรับเสียงสูง ' + cfg.receiverH);
+  await appendLog(C, me.name, 'TV', '', 'ตั้งค่าหน้าแสดงผล โฆษณา' + branchLogSuffix(C), cfg.shop + ' · แบนเนอร์สูง ' + cfg.bannerH + ' · ตัวรับเสียงสูง ' + cfg.receiverH);
   return { ok: true, cfg };
 };
 

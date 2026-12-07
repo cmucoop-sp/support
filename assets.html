@@ -12,11 +12,9 @@
   <script src="assets/js/shared/gas-shim.js?v=16.2"></script>
   <script src="assets/vendor/xlsx.full.min.js"></script>
   <script src="assets/vendor/zxing-library-0.23.0.min.js"></script>
-<link rel="stylesheet" href="assets/css/shared/dashboard-v16.css?v=16.7">
-<script src="assets/js/shared/dashboard-v16.js?v=16.7" defer></script>
-<meta name="theme-color" content="#ede5fa">
-<link rel="stylesheet" href="assets/css/shared/back-navigation.css?v=16.8">
-<script src="assets/js/shared/back-navigation.js?v=16.8" defer></script>
+<link rel="stylesheet" href="assets/css/shared/dashboard-v16.css?v=17.2">
+<script src="assets/js/shared/dashboard-v16.js?v=17.2" defer></script>
+<meta name="theme-color" content="#fafafa">
 </head>
 <body data-dashboard="assets">
   <a class="skip" href="#workspace">ข้ามไปยังรายการสินทรัพย์</a>
@@ -73,12 +71,12 @@
           <button class="button secondary" id="printStickersBtn" type="button">พิมพ์สติกเกอร์</button>
           <button class="button secondary" id="exportExcelBtn" type="button">ส่งออก Excel (พร้อมรูป)</button>
           <button class="button secondary" id="importExcelBtn" type="button" hidden>นำเข้า Excel</button>
-          <button class="button primary" id="addAsset" type="button" hidden>+ เพิ่มสินทรัพย์</button>
+          <button class="button primary" id="addAsset" type="button" hidden>เพิ่มสินทรัพย์</button>
         </div>
       </section>
       <div class="stats" id="stats" aria-label="จำนวนสินทรัพย์แยกตามสถานะ"></div>
       <section class="panel register-panel">
-        <div class="section-heading"><div><h2>รายการสินทรัพย์ทั้งหมด</h2><p id="resultInfo" class="muted" aria-live="polite">กำลังโหลดข้อมูล…</p></div><button class="button secondary" type="button" id="refresh">รีเฟรชข้อมูล</button></div>
+        <div class="section-heading"><div><h2>รายการสินทรัพย์ทั้งหมด</h2><p id="resultInfo" class="muted" aria-live="polite">กำลังโหลดข้อมูล…</p></div><button class="button secondary" type="button" id="refresh">รีเฟรช</button></div>
         <div class="filters">
           <label class="search">ค้นหารายการ<input id="search" type="search" placeholder="ชื่อรายการ รหัสสินทรัพย์ สถานที่ หรือหมายเหตุ"></label>
           <label>สถานที่ตั้งสินทรัพย์<select id="locationFilter"><option value="">ทุกสถานที่</option></select></label>

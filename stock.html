@@ -13,12 +13,10 @@
 <script src="assets/vendor/chart.umd.min.js"></script>
 <link rel="stylesheet" href="assets/css/pages/stock.css?v=16.2">
 <link href="assets/css/shared/a11y.css?v=16.2" rel="stylesheet"/>
-<link href="assets/css/shared/app.css?v=16.2" rel="stylesheet"/><link href="assets/css/shared/workspace-ui.css?v=16.2" rel="stylesheet"/><script src="assets/js/shared/workspace-ui.js?v=16.2" defer></script>
-<link rel="stylesheet" href="assets/css/shared/dashboard-v16.css?v=16.7">
-<script src="assets/js/shared/dashboard-v16.js?v=16.7" defer></script>
-<meta name="theme-color" content="#ede5fa">
-<link rel="stylesheet" href="assets/css/shared/back-navigation.css?v=16.8">
-<script src="assets/js/shared/back-navigation.js?v=16.8" defer></script>
+<link href="assets/css/shared/app.css?v=17.2" rel="stylesheet"/><link href="assets/css/shared/workspace-ui.css?v=17.2" rel="stylesheet"/><script src="assets/js/shared/workspace-ui.js?v=17.2" defer></script>
+<link rel="stylesheet" href="assets/css/shared/dashboard-v16.css?v=17.2">
+<script src="assets/js/shared/dashboard-v16.js?v=17.2" defer></script>
+<meta name="theme-color" content="#fafafa">
 </head>
 <body data-dashboard="stock" data-workspace="stock" class=""><a class="wcag-skip" href="#app">ข้ามไปยังเนื้อหาหลัก</a>
 <header class="top" role="banner">
@@ -32,7 +30,7 @@
 <a class="btn onDark small" href="index.html" id="bHome">เมนูหลัก</a>
 </div>
 </header>
-<div class="wrap" id="app" role="main"><div class="stock-top-grid"><div class="stock-top-left"><div class="workspace-intro"><div><span class="workspace-eyebrow">CMUCOOP WORKSPACE</span><h2>สินค้าค้างสต็อก</h2><p>ค้นหาสินค้า ติดตามช่วงอายุ และวิเคราะห์มูลค่าค้างตามสาขาและหมวด</p></div></div><div class="workspace-context"><div class="info" id="info">กำลังโหลดข้อมูล…</div></div><section class="card stock-ver-card" id="verCard" hidden=""><div class="tabs" id="verTabs" role="tablist"></div><div class="muted" id="verNote" style="padding:8px 0 2px"></div></section></div><section aria-label="กรอบฝากข้อความ Notes" class="card stock-notes-card" id="stockNotesCard"><div class="stock-notes-head"><div class="stock-notes-title"><h3>Notes <small>ฝากข้อความ</small></h3><span class="stock-notes-badge" id="stockNotesCount">0 ข้อความ</span></div><button class="btn ghost small hidden" id="stockNotesClear" style="color:var(--bad)" type="button">ล้างทั้งหมด</button></div><div class="stock-notes-form"><textarea aria-label="พิมพ์ข้อความฝากไว้ใน Notes" id="stockNoteInput" maxlength="500" placeholder="พิมพ์ข้อความฝากไว้ให้ทีมงาน… (กด Ctrl+Enter เพื่อบันทึก)" rows="2"></textarea><div class="stock-notes-bar"><span class="muted" id="stockNoteHint">ฝากข้อความแจ้งเตือนหรือบันทึกช่วยจำร่วมกัน</span><div class="stock-notes-btns"><button class="btn ghost small hidden" id="stockNoteCancel" type="button">ยกเลิก</button><button class="btn small" id="stockNoteSave" type="button">+ ฝากข้อความ</button></div></div></div><div aria-live="polite" class="stock-notes-list" id="stockNotesList"></div></section></div>
+<div class="wrap" id="app" role="main"><div class="stock-top-grid"><div class="stock-top-left"><div class="workspace-intro"><div><span class="workspace-eyebrow">ระบบงานสหกรณ์ มช.</span><h2>สินค้าค้างสต็อก</h2><p>ค้นหาสินค้า ติดตามช่วงอายุ และวิเคราะห์มูลค่าค้างตามสาขาและหมวด</p></div></div><div class="workspace-context"><div class="info" id="info">กำลังโหลดข้อมูล…</div></div><section class="card stock-ver-card" id="verCard" hidden=""><div class="tabs" id="verTabs" role="tablist"></div><div class="muted" id="verNote" style="padding:8px 0 2px"></div></section></div><section aria-label="กรอบฝากข้อความ Notes" class="card stock-notes-card" id="stockNotesCard"><div class="stock-notes-head"><div class="stock-notes-title"><h3>Notes <small>ฝากข้อความ</small></h3><span class="stock-notes-badge" id="stockNotesCount">0 ข้อความ</span></div><button class="btn ghost small hidden" id="stockNotesClear" style="color:var(--bad)" type="button">ล้างทั้งหมด</button></div><div class="stock-notes-form"><textarea aria-label="พิมพ์ข้อความฝากไว้ใน Notes" id="stockNoteInput" maxlength="500" placeholder="พิมพ์ข้อความฝากไว้ให้ทีมงาน… (กด Ctrl+Enter เพื่อบันทึก)" rows="2"></textarea><div class="stock-notes-bar"><span class="muted" id="stockNoteHint">ฝากข้อความแจ้งเตือนหรือบันทึกช่วยจำร่วมกัน</span><div class="stock-notes-btns"><button class="btn ghost small hidden" id="stockNoteCancel" type="button">ยกเลิก</button><button class="btn small" id="stockNoteSave" type="button">+ ฝากข้อความ</button></div></div></div><div aria-live="polite" class="stock-notes-list" id="stockNotesList"></div></section></div>
 <div class="card empty hidden" id="empty">
 <h2>ยังไม่มีข้อมูลสินค้าค้างสต็อก</h2>
 <div class="muted" id="emptyMsg"></div>

@@ -3,11 +3,12 @@ import { ensureSchema } from './schema.js';
 import { bannerJson, serveFile } from '../modules/media.js';
 import { NOT_YET, PENDING } from './config.js';
 import { API } from './registry.js';
+import { normBranch } from './branch.js';
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const C = { env, ctx, request, base: url.origin };
+    const C = { env, ctx, request, base: url.origin, branch: normBranch(url.searchParams.get('branch')) };
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors() });
     try {
       const initialized = await ensureSchema(env.DB);
@@ -43,6 +44,7 @@ async function rpc(C) {
       body += decoder.decode();
     }
     const req = JSON.parse(body || '{}'), fn = String(req.fn || '');
+    if (req.branch !== undefined) C.branch = normBranch(req.branch);
     if (PENDING.indexOf(fn) >= 0) throw new Error(NOT_YET);
     if (!Object.prototype.hasOwnProperty.call(API, fn)) throw new Error('ไม่รู้จักคำสั่ง: ' + fn);
     const data = await API[fn](C, ...(Array.isArray(req.args) ? req.args : []));
