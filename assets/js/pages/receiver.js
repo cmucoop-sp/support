@@ -1,6 +1,18 @@
-var topicFile = 'cmucoop/audio/control/signal_key_v1';
-var topicSpeech = 'cmucoop/audio/control/staff_speech_v1';
-var topicMusic = 'cmucoop/audio/control/music_v1';
+var RECV_BRANCH = window.CMUCOOP_BRANCH ? window.CMUCOOP_BRANCH.fromUrl() : 'center';
+if (window.CMUCOOP_BRANCH) window.CMUCOOP_BRANCH.set(RECV_BRANCH, false);
+var _recvTopics = window.CMUCOOP_BRANCH ? window.CMUCOOP_BRANCH.topics(RECV_BRANCH) : {
+  file: 'cmucoop/audio/control/signal_key_v1',
+  speech: 'cmucoop/audio/control/staff_speech_v1',
+  music: 'cmucoop/audio/control/music_v1'
+};
+var topicFile = _recvTopics.file;
+var topicSpeech = _recvTopics.speech;
+var topicMusic = _recvTopics.music;
+if (RECV_BRANCH === 's1') {
+  var _h1 = document.querySelector('.appbar h1');
+  if (_h1) _h1.textContent = 'ระบบรับสัญญาณเสียงประกาศ · S1';
+  document.title = 'ระบบรับสัญญาณเสียงประกาศ · S1';
+}
 var SOUND_LISTS = ['buttons', 'timed', 'staff', 'locations', 'cashiers', 'notices'];
 var CFGD = null, AU = {}, loadedCount = 0, totalCount = 0;
 var audioUnlocked = false, isPlayingBusy = false, lastPlayedTimeStr = '';

@@ -43,7 +43,7 @@
   ];
   var sidebar = document.createElement('aside');
   sidebar.id = 'v16Sidebar'; sidebar.className = 'v16-sidebar'; sidebar.setAttribute('aria-label','เมนูระบบ CMUCOOP');
-  sidebar.innerHTML = '<button class="v16-sidebar-close" type="button" aria-label="ซ่อนแถบด้านข้าง" title="ซ่อนแถบด้านข้าง">' + icon('menu') + '</button><a class="v16-brand" target="_self" href="index.html"><img src="assets/images/logo.png" alt=""><span><strong>CMUCOOP</strong><small>SUPPORT WORKSPACE</small></span></a><nav class="v16-nav" aria-label="ระบบงาน"></nav><div class="v16-profile"><span class="v16-avatar" aria-hidden="true">C</span><div><strong id="v16UserName"></strong><small id="v16UserRole"></small></div></div>';
+  sidebar.innerHTML = '<button class="v16-sidebar-close" type="button" aria-label="ซ่อนแถบด้านข้าง" title="ซ่อนแถบด้านข้าง">' + icon('menu') + '</button><a class="v16-brand" target="_self" href="index.html"><img src="assets/images/logo.png" alt=""><span><strong>CMUCOOP</strong><small>ระบบงานภายใน</small></span></a><nav class="v16-nav" aria-label="ระบบงาน"></nav><div class="v16-profile"><span class="v16-avatar" aria-hidden="true">C</span><div><strong id="v16UserName"></strong><small id="v16UserRole"></small></div></div>';
   document.body.prepend(sidebar);
   var backdrop = document.createElement('button'); backdrop.className='v16-nav-backdrop'; backdrop.tabIndex=-1; backdrop.setAttribute('aria-label','ปิดเมนู'); document.body.append(backdrop);
   var header = isMediaPage ? null : $('.top,.phead,.topbar');
@@ -162,7 +162,7 @@
   var homes=['bHome','btnHome','muHome','sHome','stHome'];homes.forEach(function(id){var el=document.getElementById(id);if(el)el.classList.add('v16-home-control');});
   document.querySelectorAll('.topbar a[href="index.html"]:not(.brand)').forEach(function(el){el.classList.add('v16-home-control');});
   var accountMenu=moreMenu(header && sidebar.querySelector('.v16-profile'),
-    [$('#bNames'),$('#bReload'),$('#btnReload'),$('#btnLogout'),$('#sGoCfg'),$('#logout'),$('.js-pw'),$('.js-logout'),$('#portalSize')]);
+    [$('#bNames'),$('#bReload'),$('#btnReload'),$('#btnLogout'),$('#logout'),$('.js-pw'),$('.js-logout'),$('#portalSize')]);
   if(accountMenu){accountMenu.classList.add('v16-account-menu');accountMenu.querySelector('summary').removeAttribute('title');}
   if(header){
     // Reparent the original header so every existing controller keeps its nodes and handlers.
@@ -170,6 +170,25 @@
     header.setAttribute('role','group');header.setAttribute('aria-label','คำสั่งของหน้านี้');
     sidebar.insertBefore(header,sidebar.querySelector('.v16-nav'));
     document.body.classList.add('v16-sidebar-layout');
+    function isControlVisible(el){
+      for(var cur=el;cur&&cur!==header;cur=cur.parentElement){
+        if(cur.hidden||cur.classList.contains('hidden')||cur.style.display==='none')return false;
+      }
+      return true;
+    }
+    var sideHeaderPending=false;
+    function syncSideHeader(){
+      sideHeaderPending=false;
+      var controls=header.querySelectorAll('button:not(.v16-home-control):not([data-v16-dup]),a:not(.brand):not(.v16-home-control):not([data-v16-dup]),select,details');
+      var hasVisible=Array.prototype.some.call(controls,isControlVisible);
+      var nextHidden=!hasVisible;
+      if(header.hidden!==nextHidden)header.hidden=nextHidden;
+    }
+    function scheduleSideHeader(){if(!sideHeaderPending){sideHeaderPending=true;requestAnimationFrame(syncSideHeader);}}
+    syncSideHeader();
+    new MutationObserver(function(recs){
+      if(recs.some(function(r){return r.target!==header;}))scheduleSideHeader();
+    }).observe(header,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','style']});
   } else {
     document.body.classList.add('v16-sidebar-layout');
   }
@@ -193,7 +212,7 @@
       var a=document.createElement('a');a.href=m.key+'.html'+(token()?'#t='+encodeURIComponent(token()):'');a.target='_self';a.innerHTML=icon(m.icon||m.key);var text=document.createElement('span');text.textContent=m.label;a.append(text);if(m.key===page)a.setAttribute('aria-current','page');nav.append(a);
     });
     $('#v16UserName').textContent=me?(me.name||me.user||'ผู้ใช้งาน'):(isMediaPage?'โหมดหน้าจอแสดงผล':'');
-    $('#v16UserRole').textContent=me?(me.role==='admin'?'ผู้ดูแลระบบ':'ผู้ใช้งาน'):(isMediaPage?'CMUCOOP DISPLAY':'');
+    $('#v16UserRole').textContent=me?(me.role==='admin'?'ผู้ดูแลระบบ':'ผู้ใช้งาน'):(isMediaPage?'หน้าจอแสดงผล':'');
     sidebar.querySelector('.v16-avatar').textContent=me?Array.from(me.name||me.user||'C')[0]:'C';
     var home='index.html'+(token()?'#t='+encodeURIComponent(token()):'');sidebar.querySelector('.v16-brand').href=home;
     var mobHome = mobile.querySelector('a');
@@ -228,25 +247,22 @@
   }
   if(page==='sound')$('#s-send').classList.add('v16-sound-grid');
   if(page==='settings'||page==='sound'){
-    var intro=document.createElement('div');intro.className='v16-page-intro';var title=page==='settings'?'ตั้งค่าพื้นที่ทำงาน':'สื่อสารกับทีมและหน้าร้าน';var copy=page==='settings'?'จัดการเมนู ผู้ใช้งาน เสียงประกาศ และจอประชาสัมพันธ์ในที่เดียว':'เลือกประเภทการประกาศ แล้วส่งสัญญาณไปยังหน้าจอ TV';intro.innerHTML='<div class="workspace-eyebrow">CMUCOOP WORKSPACE</div><h2>'+title+'</h2><p>'+copy+'</p>';$('.pwrap').prepend(intro);
+    var intro=document.createElement('div');intro.className='v16-page-intro';var title=page==='settings'?'ตั้งค่าระบบ':'เสียงประกาศ';intro.innerHTML='<h2>'+title+'</h2>';$('.pwrap').prepend(intro);
   }
   if(page==='index'){
-    var wrap=$('#portal .pwrap'),tools=document.createElement('div');tools.className='v16-portal-toolbar';tools.innerHTML='<div><h3>ระบบงานของคุณ</h3><p>เลือกเครื่องมือที่ต้องการเริ่มทำงาน</p></div><input class="v16-portal-search" id="v16PortalSearch" type="search" aria-label="ค้นหาระบบงาน" placeholder="ค้นหาระบบงาน…">';wrap.prepend(tools);
-    var filters=document.createElement('div');filters.className='v16-filterbar';filters.setAttribute('role','group');filters.setAttribute('aria-label','หมวดระบบงาน');
-    [['all','ทั้งหมด'],['products','สินค้าและสินทรัพย์'],['media','สื่อและการสื่อสาร'],['admin','การจัดการ'],['links','ลิงก์อื่น ๆ']].forEach(function(pair){var b=document.createElement('button');b.type='button';b.dataset.v16Filter=pair[0];b.setAttribute('aria-pressed',String(pair[0]==='all'));b.textContent=pair[1];filters.append(b);});tools.after(filters);
-    var noResults=document.createElement('p');noResults.className='v16-no-results';noResults.setAttribute('role','status');noResults.hidden=true;noResults.textContent='ไม่พบระบบงานที่ตรงกับคำค้นหรือหมวดที่เลือก';$('#portal .menu').after(noResults);
-    var group='all',cardsPending=false;
+    var wrap=$('#portal .pwrap'),tools=document.createElement('div');tools.className='v16-portal-toolbar';tools.innerHTML='<h3>ระบบงานของคุณ</h3><input class="v16-portal-search" id="v16PortalSearch" type="search" aria-label="ค้นหาระบบงาน" placeholder="ค้นหาระบบ">';wrap.prepend(tools);
+    var noResults=document.createElement('p');noResults.className='v16-no-results';noResults.setAttribute('role','status');noResults.hidden=true;noResults.textContent='ไม่พบระบบงานที่ตรงกับคำค้น';$('#portal .menu').after(noResults);
+    var cardsPending=false;
     function decorate(){
       cardsPending=false;var q=$('#v16PortalSearch').value.trim().toLocaleLowerCase('th');var visible=0;
       document.querySelectorAll('#portal .mcard').forEach(function(card){
         var key=card.dataset.ck||card.id.replace(/^m/,'').toLowerCase(),m=modules.find(function(x){return x.key===key;}),category=m?m.group:'links';card.dataset.v16Group=category;
         if(!card.querySelector('.v16-card-icon')){var badge=document.createElement('span');badge.className='v16-card-icon';badge.innerHTML=icon(key);card.prepend(badge);}
-        card.hidden=(group!=='all'&&category!==group)||(q&&!card.textContent.toLocaleLowerCase('th').includes(q));if(!card.hidden&&!card.classList.contains('hidden'))visible++;
+        card.hidden=!!(q&&!card.textContent.toLocaleLowerCase('th').includes(q));if(!card.hidden&&!card.classList.contains('hidden'))visible++;
       });
       var loading=$('#portal .menu').getAttribute('aria-busy')==='true';noResults.hidden=loading||!!visible;
     }
     $('#v16PortalSearch').addEventListener('input',decorate);
-    filters.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;group=b.dataset.v16Filter;filters.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));});decorate();});
     new MutationObserver(function(changes){if(cardsPending||!changes.some(function(c){return c.type==='childList'||c.attributeName==='class'||c.attributeName==='aria-busy';}))return;cardsPending=true;requestAnimationFrame(decorate);}).observe($('#portal .menu'),{childList:true,subtree:true,attributes:true,attributeFilter:['class','aria-busy']});decorate();
   }
 })();

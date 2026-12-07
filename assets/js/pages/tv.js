@@ -1,14 +1,21 @@
+var TV_BRANCH = (window.CMUCOOP_BRANCH ? window.CMUCOOP_BRANCH.fromUrl() : 'center');
+if (window.CMUCOOP_BRANCH) window.CMUCOOP_BRANCH.set(TV_BRANCH, false);
 var TV_PREVIEW_MODE = new URLSearchParams(location.search).get('preview') === '1';
 var TV_AUTOFIT = !TV_PREVIEW_MODE && new URLSearchParams(location.search).get('autofit') !== '0';
 if (TV_AUTOFIT) document.body.classList.add('tv-autofit');
 var TV_LAST_BG = '#eee5f8';
 var TV_LAST_CFG = {};
+var bannerFrameInit = document.getElementById('banner');
+if (bannerFrameInit && window.CMUCOOP_BRANCH && TV_BRANCH !== 'center') {
+  bannerFrameInit.src = window.CMUCOOP_BRANCH.url(bannerFrameInit.getAttribute('src') || 'banner.html', TV_BRANCH);
+}
 if (TV_PREVIEW_MODE) {
   document.body.classList.add('tv-preview-mode');
   document.getElementById('receiverPreview').hidden = false;
 } else {
   var receiverFrame = document.getElementById('receiver');
-  receiverFrame.src = receiverFrame.dataset.src;
+  var recvSrc = receiverFrame.dataset.src;
+  receiverFrame.src = window.CMUCOOP_BRANCH ? window.CMUCOOP_BRANCH.url(recvSrc, TV_BRANCH) : recvSrc;
   receiverFrame.hidden = false;
 }
 function tvSyncBannerTheme() {

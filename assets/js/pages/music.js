@@ -97,7 +97,16 @@ function sndConnect() {
 }
 
 /* ============================ ขอเพลง / คิวเพลง ============================ */
-var MU = { auto: false, vol: 70, volDrag: false, avol: 100, avDrag: false, rows: [], timer: null, MQ: 'cmucoop/audio/control/music_v1', tab: 'q', tv: null, maxUser: 3, fails: 0, query: '', scope: 'all', requesting: false, actionPending: {} };
+if (window.CMUCOOP_BRANCH) window.CMUCOOP_BRANCH.loadSaved();
+var MU = { auto: false, vol: 70, volDrag: false, avol: 100, avDrag: false, rows: [], timer: null, MQ: (window.CMUCOOP_BRANCH ? window.CMUCOOP_BRANCH.topics().music : 'cmucoop/audio/control/music_v1'), tab: 'q', tv: null, maxUser: 3, fails: 0, query: '', scope: 'all', requesting: false, actionPending: {} };
+if (window.CMUCOOP_BRANCH) {
+  window.CMUCOOP_BRANCH.renderSwitcher($('#musicBranchBar'), function (br) {
+    MU.MQ = window.CMUCOOP_BRANCH.topics(br).music;
+    MU.loadingToken = '';
+    MU.rows = []; MU.prog = null; MU.tv = null;
+    if (S.token && S.me) muLoad();
+  });
+}
 var MU_LIVE = { 'รออนุมัติ': 1, 'รอคิว': 1, 'กำลังเล่น': 1 };
 function muNotify() {                              // สะกิดให้ TV เช็กคิวทันที
   try { if (SND.client && SND.client.connected) SND.client.publish(MU.MQ, JSON.stringify({ mode: 'refresh' })); } catch (e) {}

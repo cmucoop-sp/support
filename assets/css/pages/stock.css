@@ -137,7 +137,7 @@ textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:7px 9
 @media print{.top .acts,.filters,.pager,.btn{display:none!important}.tscroll{max-height:none}}
 
 /* ================= ธีมม่วงเดียวกับเว็บหลัก (index.html) ================= */
-:root{--grad:linear-gradient(135deg,#7a4be0,#9966FF 60%,#b894ff);--shadow:0 4px 16px rgba(106,63,209,.12);--r:16px}
+:root{--grad:#6b46a8;--shadow:0 4px 16px rgba(106,63,209,.12);--r:16px}
 html,body{-webkit-tap-highlight-color:transparent}
 .top{background:var(--grad);padding:calc(12px + env(safe-area-inset-top)) 18px 12px;border-radius:0 0 22px 22px;box-shadow:0 6px 20px rgba(106,63,209,.3)}
 .top h1{letter-spacing:.2px}
@@ -221,7 +221,7 @@ tr.row-zero td{color:var(--steel);background:#fafafa}
 .bc-btn.bc-pack:hover{background:#ceead6;border-color:#137333}
 .bc-btn.bc-unit{background:#e8f0fe;color:#1967d2;border-color:#aecbfa}
 .bc-btn.bc-unit:hover{background:#d2e3fc;border-color:#1967d2}
-.top .btn.exportMain{background:#fff;color:var(--accent-text,#5b3fd0);border:2px solid #fff;font-weight:800;font-size:15px;padding:7px 18px;min-height:38px;box-shadow:0 3px 12px rgba(0,0,0,.3)}
+.top .btn.exportMain{background:#fff;color:var(--accent-text,#5b3fd0);border:2px solid #fff;font-weight:600;font-size:15px;padding:7px 18px;min-height:38px;box-shadow:0 3px 12px rgba(0,0,0,.3)}
 .top .btn.exportMain:hover{background:#f3ecff;transform:translateY(-1px)}
 
 /* Critical a11y fallback styles */

@@ -547,7 +547,8 @@ async function loadBanners() {
     if (token !== S.token || id !== B.loadId || !S.me) return;
     B.loaded = true;
     B.list = r.banners || [];
-    r.displayUrl = pageUrl('banner.html', r.displayUrl);
+    var baseBanner = pageUrl('banner.html', r.displayUrl);
+    r.displayUrl = window.CMUCOOP_BRANCH ? window.CMUCOOP_BRANCH.url(baseBanner) : baseBanner;
     $('#bUrl').value = r.displayUrl;
     $('#bOpen').href = r.displayUrl;
     $('#bEmbed').value = '<iframe src="' + r.displayUrl + '" style="width:100%;height:640px;border:0" loading="lazy"></iframe>';
@@ -661,7 +662,20 @@ $('#bCopyEmbed').addEventListener('click', function () { copyField('#bEmbed', '�
 
 /* ============================ ตั้งค่าเสียงประกาศ (Admin) ============================ */
 var SND = { client: null, all: [], edit: null, editSch: null, editRep: null, schTimes: [], schDates: [], repDates: [] };
-var MU = { avol: 100, avDrag: false, MQ: 'cmucoop/audio/control/music_v1' };
+if (window.CMUCOOP_BRANCH) window.CMUCOOP_BRANCH.loadSaved();
+var MU = { avol: 100, avDrag: false, MQ: (window.CMUCOOP_BRANCH ? window.CMUCOOP_BRANCH.topics().music : 'cmucoop/audio/control/music_v1') };
+function settingsOnBranchChange(br) {
+  MU.MQ = window.CMUCOOP_BRANCH ? window.CMUCOOP_BRANCH.topics(br).music : 'cmucoop/audio/control/music_v1';
+  if (typeof B !== 'undefined') { B.loaded = false; B.list = []; }
+  if (typeof TVC !== 'undefined') { TVC.saved = null; TVC.dirty = false; }
+  if (!S.token || !S.me) return;
+  if (!$('#st-tv').classList.contains('hidden')) { tvLoad(true); loadBanners(); }
+  if (!$('#st-sound').classList.contains('hidden')) { sndLoadAdmin(); }
+}
+if (window.CMUCOOP_BRANCH) {
+  window.CMUCOOP_BRANCH.renderSwitcher($('#tvBranchBar'), settingsOnBranchChange);
+  window.CMUCOOP_BRANCH.renderSwitcher($('#soundCfgBranchBar'), settingsOnBranchChange);
+}
 var SND_TYPES = ['ปุ่ม', 'เสียงตามเวลา', 'ระบบ', 'พนักงาน', 'สถานที่', 'แคชเชียร์', 'ประเภทงดรับ', 'เวลา', 'ตั้งค่า'];
 var SND_HINT = {
   'ปุ่ม': 'ปุ่มเสียงในหน้าส่งสัญญาณ · รหัสเช่น 1, 2, 1_1 (ไม่ซ้ำกัน)',
@@ -695,7 +709,8 @@ async function sndLoadAdmin() {
   }).catch(function () {});
   try {
     var r = await call('listSounds');
-    r.receiverUrl = pageUrl('receiver.html', r.receiverUrl);
+    var baseRecv = pageUrl('receiver.html', r.receiverUrl);
+    r.receiverUrl = window.CMUCOOP_BRANCH ? window.CMUCOOP_BRANCH.url(baseRecv) : baseRecv;
     SND.all = r.rows; $('#sRecv').value = r.receiverUrl; $('#sRecvOpen').href = r.receiverUrl;
     sndRenderAdmin();
   } catch (e) { toast(e.message, true); }
@@ -716,8 +731,9 @@ function sndKeyOptions(cur) {
 }
 function sndRenderAdmin() {
   var A = SND.all, by = function (t) { return A.filter(function (x) { return x.type === t; }); };
+  var sndScopeTag = function (x) { return x.allBranches ? ' <span class="tag">ทุกสาขา</span>' : ''; };
   sndFill('#sBodyBtn', by('ปุ่ม'), function (x) {
-    return '<tr><td><b>' + esc(x.code) + '</b></td><td>' + esc(x.label) + '</td><td>' + sndFile(x) + '</td>' + sndSt(x) + sndActs(x) + '</tr>';
+    return '<tr><td><b>' + esc(x.code) + '</b></td><td>' + esc(x.label) + sndScopeTag(x) + '</td><td>' + sndFile(x) + '</td>' + sndSt(x) + sndActs(x) + '</tr>';
   }, 5, 'ยังไม่มีปุ่ม');
   var sch = by('เวลา').sort(function (a, b) { return a.code < b.code ? -1 : a.code > b.code ? 1 : 0; });
   sndFill('#sBodySch', sch, function (x) {
@@ -726,11 +742,11 @@ function sndRenderAdmin() {
       '</td><td>' + (s ? sndFile(s) : '-') + '</td>' + sndSt(x) + sndActs(x) + '</tr>';
   }, 6, 'ยังไม่มีเวลาที่ตั้งไว้');
   sndFill('#sBodyTimed', by('เสียงตามเวลา'), function (x) {
-    return '<tr><td><b>' + esc(x.code) + '</b></td><td>' + esc(x.label) + '</td><td>' + sndFile(x) + '</td>' + sndSt(x) + sndActs(x) + '</tr>';
+    return '<tr><td><b>' + esc(x.code) + '</b></td><td>' + esc(x.label) + sndScopeTag(x) + '</td><td>' + sndFile(x) + '</td>' + sndSt(x) + sndActs(x) + '</tr>';
   }, 5, 'ยังไม่มีไฟล์เสียง');
   var f = $('#sFilter').value, oth = A.filter(function (x) { return SND_OTHER.indexOf(x.type) >= 0 && (!f || x.type === f); });
   sndFill('#sBody', oth, function (x) {
-    return '<tr><td>' + esc(x.type) + '</td><td>' + esc(x.code) + '</td><td>' + esc(x.label) + '</td><td>' + esc(x.value) + '</td><td>' + sndFile(x) + '</td>' + sndSt(x) + sndActs(x) + '</tr>';
+    return '<tr><td>' + esc(x.type) + '</td><td>' + esc(x.code) + '</td><td>' + esc(x.label) + sndScopeTag(x) + '</td><td>' + esc(x.value) + '</td><td>' + sndFile(x) + '</td>' + sndSt(x) + sndActs(x) + '</tr>';
   }, 7, 'ไม่มีรายการ');
   var reps = sndRepeatRows();
   sndFill('#sBodyRep', reps, function (r) {
@@ -1047,7 +1063,9 @@ $('#st-sound').addEventListener('click', async function (e) {
 function sndTypeUi() {
   var t = $('#sdType').value;
   $('#sdHint').textContent = SND_HINT[t] || '';
-  $('#sdFileRow').classList.toggle('hidden', !sndNeedFile(t));
+  var need = sndNeedFile(t);
+  $('#sdFileRow').classList.toggle('hidden', !need);
+  if ($('#sdAllBranchesRow')) $('#sdAllBranchesRow').classList.toggle('hidden', !need);
 }
 $('#sdType').addEventListener('change', sndTypeUi);
 function sndOpenEdit(x, preset) {
@@ -1058,6 +1076,7 @@ function sndOpenEdit(x, preset) {
   $('#sdValue').value = x ? x.value : ''; $('#sdStatus').value = x && !x.on ? 'ปิด' : 'ใช้งาน';
   $('#sdFile').value = '';
   $('#sdCur').textContent = x && x.id ? 'ไฟล์ปัจจุบัน: ' + x.file + ' (เลือกไฟล์ใหม่เพื่อเปลี่ยน)' : '';
+  if ($('#sdAllBranches')) $('#sdAllBranches').checked = !!(x && x.allBranches);
   sndTypeUi();
   $('#sndModal').classList.remove('hidden');
   $('#sdCode').focus();
@@ -1074,7 +1093,8 @@ function sndReadFile(f) {
 }
 $('#sdSave').addEventListener('click', function () {
   var p = { row: SND.edit ? SND.edit.row : 0, type: $('#sdType').value, code: $('#sdCode').value.trim(), label: $('#sdLabel').value.trim(),
-            value: $('#sdValue').value.trim(), status: $('#sdStatus').value };
+            value: $('#sdValue').value.trim(), status: $('#sdStatus').value,
+            allBranches: sndNeedFile($('#sdType').value) && !!($('#sdAllBranches') && $('#sdAllBranches').checked) };
   var f = sndNeedFile(p.type) ? $('#sdFile').files[0] : null;
   busy(this, async function () {
     if (f) { if (f.size > 8 * 1024 * 1024) throw new Error('ไฟล์ใหญ่เกิน 8 MB'); p.file = await sndReadFile(f); }

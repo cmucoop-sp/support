@@ -2,7 +2,7 @@
   --ink:#2a1f47; --steel:#5a4f78; --bg:#f4f0fb; --panel:#fff; --line:#e3daf3;
   --accent:#7a4be0; --accent-text:#6a3fd1; --accent-soft:#f0e8ff;
   --ok:#176b3f; --warn:#7d5d0f; --bad:#b42318; --old:#6b7684;
-  --grad:linear-gradient(135deg,#7a4be0,#9966FF 60%,#b894ff);
+  --grad:#6b46a8;
   --shadow:0 4px 16px rgba(106,63,209,.12); --r:16px;
 }
 *{box-sizing:border-box}

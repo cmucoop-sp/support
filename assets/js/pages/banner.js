@@ -1,3 +1,4 @@
+if (window.CMUCOOP_BRANCH) window.CMUCOOP_BRANCH.set(window.CMUCOOP_BRANCH.fromUrl(), false);
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {

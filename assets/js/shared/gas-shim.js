@@ -21,15 +21,16 @@ window.API_URL = window.API_URL || 'https://cmucoop-api.cmucoopcashier.workers.d
     }
   }
   function post(fn, args) {
-    var read = readOnly.has(fn), key = read ? JSON.stringify([fn, args]) : null;
+    var br = (window.CMUCOOP_MEDIA_BRANCH === 's1') ? 's1' : 'center';
+    var read = readOnly.has(fn), key = read ? JSON.stringify([br, fn, args]) : null;
     if (key && inFlight.has(key)) return inFlight.get(key);
     var request = enqueue(async function () {
-      try { return await transport(fn, args, false); }
+      try { return await transport(fn, args, false, br); }
       catch (e) {
         // Retry only reads. A lost response to a write is an uncertain commit.
         if (!read || !e.transient) throw e;
         await new Promise(function (resolve) { setTimeout(resolve, 400 + Math.random() * 400); });
-        return transport(fn, args, false);
+        return transport(fn, args, false, br);
       }
     });
     if (key) {
@@ -38,14 +39,14 @@ window.API_URL = window.API_URL || 'https://cmucoop-api.cmucoopcashier.workers.d
     }
     return request;
   }
-  function transport(fn, args, initialized) {
+  function transport(fn, args, initialized, br) {
     // ทุกคำสั่งต้องอ่านผลใหม่จากเซิร์ฟเวอร์ (ไม่ใช้ response เก่าจาก cache)
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timer = controller ? setTimeout(function () { controller.abort(); }, 90000) : null;
     return fetch(window.API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ fn: fn, args: args }),
+      body: JSON.stringify({ fn: fn, args: args, branch: br || (window.CMUCOOP_MEDIA_BRANCH === 's1' ? 's1' : 'center') }),
       cache: 'no-store',
       redirect: 'follow',
       signal: controller ? controller.signal : undefined
@@ -56,7 +57,7 @@ window.API_URL = window.API_URL || 'https://cmucoop-api.cmucoopcashier.workers.d
         var parseError = new Error('เซิร์ฟเวอร์ส่งข้อมูลกลับไม่ใช่ JSON (' + r.status + ')');
         parseError.transient = [429, 502, 503, 504].includes(r.status); throw parseError;
       }
-      if (payload && payload.code === 'SCHEMA_INITIALIZED' && !initialized) return transport(fn, args, true);
+      if (payload && payload.code === 'SCHEMA_INITIALIZED' && !initialized) return transport(fn, args, true, br);
       // error ของ API อาจกลับมาเป็น 200 จึงต้องตรวจทั้งสองเงื่อนไข
       if (!r.ok) {
         var httpError = new Error((payload && payload.error) || 'เซิร์ฟเวอร์ตอบกลับผิดปกติ (' + r.status + ')');

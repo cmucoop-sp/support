@@ -96,9 +96,11 @@ function tvTab(name,focus){
   if(name==='ads'&&TVC.saved&&typeof B!=='undefined')loadBanners();
 }
 function tvRefreshBanners(){var frame=$('#tvLivePreview');if(frame&&frame.getAttribute('src'))frame.contentWindow.postMessage({type:'cmucoop:tv-banner-refresh'},location.origin);}
-function tvEnsurePreview(){
+function tvEnsurePreview(forceReload){
   var frame=$('#tvLivePreview');
-  if(!frame.getAttribute('src'))frame.src=pageUrl('tv.html','https://cmucoop-support.github.io/CMUCOOP-SP/tv.html')+'?preview=1';
+  var basePreview=pageUrl('tv.html','https://cmucoop-support.github.io/CMUCOOP-SP/tv.html')+'?preview=1';
+  var targetSrc=window.CMUCOOP_BRANCH?window.CMUCOOP_BRANCH.url(basePreview):basePreview;
+  if(forceReload||frame.getAttribute('src')!==targetSrc)frame.src=targetSrc;
   requestAnimationFrame(tvFitPreview);
 }
 function tvFitPreview(){
@@ -121,7 +123,7 @@ function tvShowError(message,field){
 }
 async function tvLoad(force){
   $('.pwrap').classList.add('tv-editor-open');
-  var url=pageUrl('tv.html','https://cmucoop-support.github.io/CMUCOOP-SP/tv.html');$('#sTv').value=url;$('#sTvOpen').href=url;
+  var baseTv=pageUrl('tv.html','https://cmucoop-support.github.io/CMUCOOP-SP/tv.html');var url=window.CMUCOOP_BRANCH?window.CMUCOOP_BRANCH.url(baseTv):baseTv;$('#sTv').value=url;$('#sTvOpen').href=url;
   if(TVC.saved&&!force){tvEnsurePreview();tvSetStatus();if(TVC.pendingTab){tvTab(TVC.pendingTab);TVC.pendingTab=null;}return;}
   if(TVC.loading)return;
   var id=++TVC.loadId,token=S.token;TVC.loading=true;tvShowError('');tvSetStatus();
@@ -129,7 +131,7 @@ async function tvLoad(force){
     var r=await call('getTvConfig');if(id!==TVC.loadId||token!==S.token||!S.me)return;
     if(!r||!r.cfg||!r.def)throw new Error('ข้อมูลตั้งค่าหน้าจอ TV ไม่ครบ กรุณาลองโหลดอีกครั้ง');
     if(typeof r.def.bannerFramePadding!=='number')throw new Error('กรุณาอัปเดต Cloudflare Worker v4 ก่อนใช้การตั้งค่าหน้าแสดงผลรุ่นนี้');
-    TVC.def=r.def;TVC.saved=Object.assign({},r.def,r.cfg);TVC.dirty=false;TVC.loading=false;tvFill(TVC.saved);tvEnsurePreview();
+    TVC.def=r.def;TVC.saved=Object.assign({},r.def,r.cfg);TVC.dirty=false;TVC.loading=false;tvFill(TVC.saved);tvEnsurePreview(!!force);
     if(!B.loaded)loadBanners();
     if(TVC.pendingTab){tvTab(TVC.pendingTab);TVC.pendingTab=null;}
   }catch(e){if(token===S.token)tvShowError('โหลดการตั้งค่าไม่สำเร็จ: '+e.message);}

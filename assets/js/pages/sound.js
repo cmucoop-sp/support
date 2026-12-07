@@ -86,8 +86,18 @@ function goPortal() {
 }
 
 /* ============================ ระบบเสียงประกาศ ============================ */
+if (window.CMUCOOP_BRANCH) window.CMUCOOP_BRANCH.loadSaved();
+var _sndTopicsInit = window.CMUCOOP_BRANCH ? window.CMUCOOP_BRANCH.topics() : {
+  file: 'cmucoop/audio/control/signal_key_v1', speech: 'cmucoop/audio/control/staff_speech_v1'
+};
 var SND = { cfg: null, client: null, hist: [], all: [], edit: null,
-            TF: 'cmucoop/audio/control/signal_key_v1', TS: 'cmucoop/audio/control/staff_speech_v1' };
+            TF: _sndTopicsInit.file, TS: _sndTopicsInit.speech };
+function sndBranchLabel() { return window.CMUCOOP_BRANCH ? window.CMUCOOP_BRANCH.label() : 'Center'; }
+function sndSyncBranchTopics() {
+  if (!window.CMUCOOP_BRANCH) return;
+  var t = window.CMUCOOP_BRANCH.topics();
+  SND.TF = t.file; SND.TS = t.speech;
+}
 var SND_TYPES = ['ปุ่ม', 'เสียงตามเวลา', 'ระบบ', 'พนักงาน', 'สถานที่', 'แคชเชียร์', 'ประเภทงดรับ', 'เวลา', 'ตั้งค่า'];
 var SND_HINT = {
   'ปุ่ม': 'ปุ่มเสียงในหน้าส่งสัญญาณ · รหัสเช่น 1, 2, 1_1 (ไม่ซ้ำกัน)',
@@ -103,10 +113,10 @@ var SND_HINT = {
 function sndNeedFile(t) { return t !== 'เวลา' && t !== 'ตั้งค่า'; }
 function sndStatus(t, ok) { var el = $('#sStatus'); el.textContent = t; el.className = 'sbox' + (ok ? ' ok' : ''); }
 function sndConnect() {
-  if (SND.client) { sndStatus(SND.client.connected ? 'ออนไลน์ พร้อมส่งสัญญาณ' : 'กำลังเชื่อมต่อระบบส่งสัญญาณ…', SND.client.connected); return; }
+  if (SND.client) { sndStatus(SND.client.connected ? 'ออนไลน์ พร้อมส่งสัญญาณ (' + sndBranchLabel() + ')' : 'กำลังเชื่อมต่อระบบส่งสัญญาณ…', SND.client.connected); return; }
   if (typeof mqtt === 'undefined') { sndStatus(' โหลดระบบส่งสัญญาณไม่สำเร็จ ลองรีเฟรชหน้านี้', false); return; }
   SND.client = mqtt.connect('wss://broker.hivemq.com:8884/mqtt');
-  SND.client.on('connect', function () { sndStatus('ออนไลน์ พร้อมส่งสัญญาณ', true); });
+  SND.client.on('connect', function () { sndStatus('ออนไลน์ พร้อมส่งสัญญาณ (' + sndBranchLabel() + ')', true); });
   SND.client.on('offline', function () { sndStatus(' ขาดการเชื่อมต่อ กำลังเชื่อมต่อใหม่…', false); });
 }
 function sndRenderHist() {
@@ -117,9 +127,9 @@ function sndRenderHist() {
 function sndPublish(topic, payload, label) {
   if (!SND.client || !SND.client.connected) { toast('ยังเชื่อมต่อระบบส่งสัญญาณไม่ได้ กรุณารอสักครู่', true); return; }
   SND.client.publish(topic, JSON.stringify(payload));
-  sndStatus(' ส่งสัญญาณ [' + label + '] สำเร็จ', true);
-  setTimeout(function () { sndStatus('ออนไลน์ พร้อมส่งสัญญาณ', true); }, 1500);
-  SND.hist.unshift({ t: label, ts: Date.now() }); SND.hist = SND.hist.slice(0, 30); sndRenderHist();
+  sndStatus('ส่งสัญญาณ [' + sndBranchLabel() + '] ' + label + ' สำเร็จ', true);
+  setTimeout(function () { sndStatus('ออนไลน์ พร้อมส่งสัญญาณ (' + sndBranchLabel() + ')', true); }, 1500);
+  SND.hist.unshift({ t: '[' + sndBranchLabel() + '] ' + label, ts: Date.now() }); SND.hist = SND.hist.slice(0, 30); sndRenderHist();
   call('soundLog', 'ส่งสัญญาณ', label).catch(function () {});
 }
 function sndOpts(list) { return list.map(function (x) { return '<option value="' + esc(x.code) + '">' + esc(x.label) + '</option>'; }).join(''); }
@@ -141,19 +151,28 @@ function sndRender() {
     c.staff.map(function (x) { return '<option value="' + esc(x.code) + '" data-n="' + esc(x.label) + '">รหัส ' + esc(x.code) + ' - ' + esc(x.label) + '</option>'; }).join('');
   $('#sLoc').innerHTML = sndOpts(c.locations);
 }
+async function sndReloadBranch() {
+  if (!S.token || !S.me) return;
+  var token = S.token, br = window.CMUCOOP_BRANCH ? window.CMUCOOP_BRANCH.get() : 'center';
+  sndSyncBranchTopics();
+  if (SND.client) sndStatus(SND.client.connected ? 'ออนไลน์ พร้อมส่งสัญญาณ (' + sndBranchLabel() + ')' : 'กำลังเชื่อมต่อระบบส่งสัญญาณ…', SND.client.connected);
+  try {
+    var config = await call('getSoundConfig');
+    if (token !== S.token || !S.me || (window.CMUCOOP_BRANCH && window.CMUCOOP_BRANCH.get() !== br)) return;
+    SND.cfg = config; sndRender();
+  } catch (e) { if (token === S.token) toast(e.message, true); }
+}
+if (window.CMUCOOP_BRANCH) {
+  window.CMUCOOP_BRANCH.renderSwitcher($('#soundBranchBar'), function () { sndReloadBranch(); });
+}
 async function openSound() {
   if (!hasPerm('sound')) return;
-  var token = S.token;
   setNav('sound');
   var admin = S.me.role === 'admin';
   $('#sMe').textContent = S.me.name;
   $('#sGoCfg').classList.toggle('hidden', !admin);
   sndTab('send'); sndConnect(); sndRenderHist();
-  try {
-    var config = await call('getSoundConfig');
-    if (token !== S.token || !S.me) return;
-    SND.cfg = config; sndRender();
-  } catch (e) { if (token === S.token) toast(e.message, true); }
+  await sndReloadBranch();
 }
 function sndTab(t) {
   document.querySelectorAll('#sTabs .stab').forEach(function (x) { x.classList.toggle('on', x.dataset.st === t); });

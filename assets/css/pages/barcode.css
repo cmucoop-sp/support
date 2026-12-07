@@ -196,7 +196,7 @@ table.pt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10pt;l
 }
 
 /* ================= รูปแบบแอพ (ธีมม่วง C40 M60 = #9966FF) ================= */
-:root{--grad:linear-gradient(135deg,#7a4be0,#9966FF 60%,#b894ff);--shadow:0 4px 16px rgba(106,63,209,.12);--r:16px}
+:root{--grad:#6b46a8;--shadow:0 4px 16px rgba(106,63,209,.12);--r:16px}
 html,body{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}
 .top,.phead{background:var(--grad);padding:calc(12px + env(safe-area-inset-top)) 18px 12px;border-radius:0 0 22px 22px;box-shadow:0 6px 20px rgba(106,63,209,.3)}
 .top .status,.status{background:rgba(255,255,255,.18);border-radius:14px}
@@ -218,7 +218,7 @@ input:focus,select:focus{border-color:var(--accent);outline:none;box-shadow:0 0 
 .cat{border-radius:12px;border-color:transparent;background:#faf7ff}
 .cat.on{background:var(--accent-soft);border-color:var(--accent)}
 .mcard{padding:22px;transition:transform .15s,box-shadow .15s}
-.mcard:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(106,63,209,.22);background:#fff}
+.mcard:hover{box-shadow:0 10px 24px rgba(106,63,209,.22);background:#fff}
 .mcard b{color:var(--accent-text)}
 .kbtn{border-radius:16px;background:var(--grad);box-shadow:0 4px 12px rgba(153,102,255,.35);padding:18px 0}
 .tablewrap{border-radius:var(--r);border-color:var(--line);box-shadow:var(--shadow);border:0}
@@ -240,12 +240,12 @@ input:focus,select:focus{border-color:var(--accent);outline:none;box-shadow:0 0 
 @media (max-width:480px){.menu{grid-template-columns:1fr}}
 
 /* ---------- เมนูหลักแบบแอพ ---------- */
-#portal{min-height:100vh;background:linear-gradient(180deg,#ece3ff 0,var(--bg) 320px)}
+#portal{min-height:100vh;background:var(--bg)}
 #portal .pwrap{max-width:var(--portal-w,720px);padding-top:28px}
 #portal .pwrap h2{font-size:22px;font-weight:700;color:var(--ink)}
 #portal .mcard{display:flex;align-items:center;justify-content:center;text-align:center;min-height:var(--card-h,96px);padding:20px 22px;border-radius:20px;background:#fff}
 #portal .mcard b{display:block;font-size:var(--card-fs,18px);color:var(--accent-text);text-align:center}
-#portal .mcard:hover{transform:translateY(-3px)}
+#portal .mcard:hover{transform:none}
 #portal .menu{grid-template-columns:repeat(auto-fit,minmax(min(var(--card-w,240px),100%),1fr))}
 @media (max-width:360px){#portal .menu{grid-template-columns:1fr}}
 #portal .menu.fixcols{grid-template-columns:repeat(var(--card-cols),minmax(0,1fr))}
