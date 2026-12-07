@@ -9,12 +9,13 @@
 <title>ตั้งค่า · CMUCOOP</title>
 <link href="assets/images/logo.png" rel="icon" type="image/png"/>
 <script src="assets/js/shared/media-branch.js?v=17.5"></script>
-<script src="assets/js/shared/gas-shim.js?v=17.5"></script>
+<script src="assets/vendor/mqtt.min.js"></script>
+<script src="assets/js/shared/realtime-sync.js?v=17.7"></script>
+<script src="assets/js/shared/gas-shim.js?v=17.6"></script>
 <script src="assets/js/pages/tv-designer.js?v=16.2"></script>
 <script src="assets/js/shared/page-url.js?v=16.2"></script>
 <base target="_top"/>
 <link href="assets/css/shared/fonts.css?v=16.2" rel="stylesheet"/>
-<script src="assets/vendor/mqtt.min.js"></script>
 <link rel="stylesheet" href="assets/css/pages/settings.css?v=16.12">
 <link href="assets/css/shared/a11y.css?v=16.2" rel="stylesheet"/>
 <link href="assets/css/shared/app.css?v=17.3" rel="stylesheet"/>
@@ -70,9 +71,9 @@
 <div class="muted" style="margin-top:6px">ใช้ที่หน้าเข้าสู่ระบบ &gt; "ลืมรหัสผ่าน" เพื่อตั้งรหัสผ่าน Admin ใหม่ · เมื่อออกรหัสใหม่ รหัสกู้คืนเดิมจะใช้ไม่ได้ทันที · ระบบแสดงรหัสให้เห็นครั้งเดียวและเก็บเฉพาะค่าแฮช กรุณาจดเก็บไว้ในที่ปลอดภัย</div>
 </div>
 <div class="card">
-<h3>ผู้ใช้งานระบบ</h3>
+<div class="cardrow" style="margin-bottom:10px"><h3>ผู้ใช้งานระบบ</h3><span class="muted" id="uOnlineSummary" style="font-size:13px;font-variant-numeric:tabular-nums"></span></div>
 <div style="overflow:auto">
-<table class="logt"><thead><tr><th>รหัสผู้ใช้</th><th>ชื่อที่แสดง</th><th>สิทธิ์</th><th>การ์ดที่ใช้ได้</th><th></th></tr></thead>
+<table class="logt"><thead><tr><th>รหัสผู้ใช้</th><th>ชื่อที่แสดง</th><th>สิทธิ์</th><th>สถานะ / ล่าสุด</th><th>การ์ดที่ใช้ได้</th><th></th></tr></thead>
 <tbody id="userBody"></tbody></table>
 </div>
 <h3 id="uFormTitle" style="margin-top:18px">เพิ่มผู้ใช้</h3>
@@ -395,7 +396,7 @@
 </div>
 <div id="toast" role="status"></div>
 <script src="assets/js/pages/user-link-qr.js?v=16.8"></script>
-<script src="assets/js/pages/settings.js?v=17.5"></script>
+<script src="assets/js/pages/settings.js?v=17.7"></script>
 <script src="assets/js/shared/a11y.js?v=16.2"></script>
 </body>
 </html>
