@@ -429,3 +429,43 @@ if (window.CMUCOOP_SYNC) {
     always: true
   });
 }
+
+/* ---------- PWA: ลงทะเบียน Service Worker และปุ่มติดตั้งลงเครื่อง (เหมือน YouTube ใน Chrome/Edge) ---------- */
+(function initReceiverPwa() {
+  var inIframe = false;
+  try { inIframe = window.self !== window.top; } catch (_) { inIframe = true; }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('./sw-receiver.js').catch(function () {});
+  }
+  if (inIframe) return;
+  var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  if (isStandalone) return;
+  var deferredPrompt = null;
+  var btn = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredPrompt = e;
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'pwaInstallBtn';
+      btn.textContent = 'ติดตั้งลงเครื่อง';
+      btn.style.cssText = 'margin-top:14px;padding:8px 16px;border-radius:8px;border:1px solid #d4d4d8;background:#ffffff;color:#18181b;font:600 13px/1.2 Sarabun,sans-serif;cursor:pointer;';
+      btn.addEventListener('click', async function () {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        try { await deferredPrompt.userChoice; } catch (_) {}
+        deferredPrompt = null;
+        if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
+        btn = null;
+      });
+      var host = document.getElementById('loadInfo');
+      if (host && host.parentNode) host.parentNode.insertBefore(btn, host.nextSibling);
+    }
+  });
+  window.addEventListener('appinstalled', function () {
+    deferredPrompt = null;
+    if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
+    btn = null;
+  });
+})();
