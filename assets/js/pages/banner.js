@@ -203,3 +203,10 @@ if (typeof google !== 'undefined' && google.script && google.script.run) {
 } else {
   track.innerHTML = '<div class="msg" style="flex:1">เปิดหน้านี้ผ่านลิงก์เว็บแอป (?page=banner)</div>';
 }
+
+if (window.CMUCOOP_SYNC && typeof google !== 'undefined' && google.script && google.script.run) {
+  window.CMUCOOP_SYNC.on('tv', function () { load(false); loadBannerTheme(); }, {
+    branch: function () { return window.CMUCOOP_MEDIA_BRANCH || 'center'; },
+    always: true
+  });
+}

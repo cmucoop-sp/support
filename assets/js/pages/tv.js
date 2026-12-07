@@ -276,3 +276,10 @@ document.getElementById('copyLink').addEventListener('click', function () {
   var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
   document.body.removeChild(ta); done(ok);
 });
+
+if (window.CMUCOOP_SYNC && !TV_PREVIEW_MODE) {
+  window.CMUCOOP_SYNC.on('tv', function () { loadCfg(); }, {
+    branch: function () { return window.CMUCOOP_MEDIA_BRANCH || 'center'; },
+    always: true
+  });
+}

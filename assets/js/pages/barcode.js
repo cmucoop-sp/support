@@ -3253,3 +3253,12 @@ function linkParams() {
   }
   showLogin("");
 })();
+
+if (window.CMUCOOP_SYNC) {
+  window.CMUCOOP_SYNC.on('barcode', function () {
+    if (!S.me || S.saving) return;
+    refreshCats().then(function () { if (S.cur) return selectCat(S.cur); }).catch(function () {});
+  }, {
+    canRefresh: function () { return !S.saving && !window.CMUCOOP_SYNC.isEditing(); }
+  });
+}

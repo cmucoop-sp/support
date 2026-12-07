@@ -491,4 +491,12 @@
     if (!token) { $('#username').focus(); return; }
     try { await startApp(); } catch (e) { showLogin(e.message === 'SESSION_EXPIRED' ? 'กรุณาเข้าสู่ระบบอีกครั้ง' : e.message); }
   })();
+
+if (window.CMUCOOP_SYNC) {
+    window.CMUCOOP_SYNC.on('expiry', function () {
+      if (token && user) load(true);
+    }, {
+      canRefresh: function () { return !window.CMUCOOP_SYNC.isEditing(); }
+    });
+  }
 })();

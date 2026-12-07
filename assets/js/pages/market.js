@@ -1593,3 +1593,11 @@ $('#exGo').addEventListener('click', function () {
 
 initToken();
 load();
+
+if (window.CMUCOOP_SYNC) {
+  window.CMUCOOP_SYNC.on('market', function () {
+    if (TOKEN && D.me && !DIRTY) load();
+  }, {
+    canRefresh: function () { return !DIRTY && !window.CMUCOOP_SYNC.isEditing(); }
+  });
+}

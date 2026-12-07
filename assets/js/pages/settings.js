@@ -73,12 +73,43 @@ var S = { token: '', me: null, initSp: '' };
 /* ============================ ผู้ใช้งาน (Admin) ============================ */
 var ROLE_TH = { admin: 'Admin', viewer: 'ผู้ใช้งาน (ปริ้น/ดูประวัติ)' };
 var editingUser = '';
+function fmtUserLastSeen(ts) {
+  var t = Number(ts) || 0;
+  if (!t) return 'ยังไม่เคยเข้าสู่ระบบ';
+  var diff = Math.max(0, Date.now() - t);
+  var rel = '';
+  if (diff < 60000) rel = 'เมื่อสักครู่';
+  else if (diff < 3600000) rel = Math.floor(diff / 60000) + ' นาทีที่แล้ว';
+  else if (diff < 86400000) rel = Math.floor(diff / 3600000) + ' ชม. ที่แล้ว';
+  else rel = Math.floor(diff / 86400000) + ' วันที่แล้ว';
+  var d = new Date(t);
+  var abs = d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return rel + ' (' + abs + ')';
+}
+function renderUserStatusCell(u) {
+  var online = !!u.online;
+  var dot = '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle;background:' + (online ? '#16803c' : '#a1a1aa') + '"></span>';
+  var label = online
+    ? '<span style="color:#16803c;font-weight:600">เข้าสู่ระบบอยู่</span>' + (u.activeSessions > 1 ? ' <span class="muted" style="font-size:12px">(' + u.activeSessions + ' เครื่อง)</span>' : '')
+    : '<span class="muted">ไม่ได้เข้าสู่ระบบ</span>';
+  var sub = '<div class="muted" style="font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums">' + esc(fmtUserLastSeen(u.lastSeen || u.lastLogin)) + '</div>';
+  return '<div>' + dot + label + '</div>' + sub;
+}
 async function loadUsers() {
-  $('#userBody').innerHTML = '<tr><td colspan="5" class="muted">กำลังโหลด…</td></tr>';
+  $('#userBody').innerHTML = '<tr><td colspan="6" class="muted">กำลังโหลด…</td></tr>';
   try {
     var rows = await call('listUsers');
+    var onlineCount = rows.filter(function (u) { return !!u.online; }).length;
+    var sumEl = $('#uOnlineSummary');
+    if (sumEl) {
+      sumEl.innerHTML = '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle;background:' + (onlineCount ? '#16803c' : '#a1a1aa') + '"></span>กำลังเข้าสู่ระบบอยู่ <strong>' + onlineCount + '</strong> / ' + rows.length + ' บัญชี';
+    }
+    rows.sort(function (a, b) {
+      if (!!b.online !== !!a.online) return b.online ? 1 : -1;
+      return (Number(b.lastSeen || b.lastLogin) || 0) - (Number(a.lastSeen || a.lastLogin) || 0);
+    });
     $('#userBody').innerHTML = rows.map(function (u) {
-      return '<tr><td>' + esc(u.username) + '</td><td>' + esc(u.name) + '</td><td>' + esc(ROLE_TH[u.role] || u.role) + (u.link ? ' (มีลิงก์เข้าใช้)' : '') + '</td><td>' + esc(permText(u)) + '</td><td class="act"><div class="actw">' +
+      return '<tr><td>' + esc(u.username) + '</td><td>' + esc(u.name) + '</td><td>' + esc(ROLE_TH[u.role] || u.role) + (u.link ? ' (มีลิงก์เข้าใช้)' : '') + '</td><td>' + renderUserStatusCell(u) + '</td><td>' + esc(permText(u)) + '</td><td class="act"><div class="actw">' +
         (u.link ? '<button class="btn ghost small" data-a="copy-link" data-u="' + esc(u.username) + '" data-n="' + esc(u.name) + '">คัดลอกลิงก์เดิม</button> ' : '') +
         '<button class="btn ghost small" data-a="link" data-u="' + esc(u.username) + '" data-n="' + esc(u.name) + '">' + (u.link ? 'ลิงก์ใหม่' : 'สร้างลิงก์') + '</button> ' +
         '<button class="btn ghost small" data-a="edit" data-u="' + esc(u.username) + '" data-n="' + esc(u.name) + '" data-r="' + esc(u.role) + '" data-p="' + esc(JSON.stringify(u.perms || {})) + '">แก้ไข</button> ' +
@@ -1189,3 +1220,30 @@ function linkParams() {
   }
   showLogin('');
 })();
+
+if (window.CMUCOOP_SYNC) {
+  window.CMUCOOP_SYNC.on('portal', function () {
+    if (S.me && !$('#st-cards').classList.contains('hidden')) stCardsLoad();
+  }, { canRefresh: function () { return !window.CMUCOOP_SYNC.isEditing(); } });
+  window.CMUCOOP_SYNC.on('users', function () {
+    if (S.me && !$('#st-users').classList.contains('hidden')) loadUsers();
+  }, { canRefresh: function () { return !window.CMUCOOP_SYNC.isEditing(); } });
+  window.CMUCOOP_SYNC.on('sound', function () {
+    if (S.me && !$('#st-sound').classList.contains('hidden')) sndLoadAdmin();
+  }, {
+    branch: function () { return window.CMUCOOP_MEDIA_BRANCH || 'center'; },
+    canRefresh: function () { return !window.CMUCOOP_SYNC.isEditing(); }
+  });
+  window.CMUCOOP_SYNC.on('tv', function () {
+    if (S.me && !$('#st-tv').classList.contains('hidden')) {
+      if (typeof TVC !== 'undefined' && !TVC.dirty && !TVC.saving) tvLoad(true);
+      loadBanners();
+    }
+  }, {
+    branch: function () { return window.CMUCOOP_MEDIA_BRANCH || 'center'; },
+    canRefresh: function () { return !window.CMUCOOP_SYNC.isEditing(); }
+  });
+  window.CMUCOOP_SYNC.on(['activity', 'users', 'portal', 'tv', 'sound', 'music', 'expiry', 'barcode', 'stock', 'market', 'assets'], function () {
+    if (S.me && !$('#st-history').classList.contains('hidden')) loadHistory();
+  }, { debounce: 600 });
+}

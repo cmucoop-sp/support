@@ -71,6 +71,7 @@ window.API_URL = window.API_URL || 'https://cmucoop-api.cmucoopcashier.workers.d
         if (typeof window.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') window.dispatchEvent(new CustomEvent('cmucoop:session', {detail:{me:window.CMUCOOP_SESSION}}));
       }
       if (fn === 'getHiddenCards' && typeof window.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') window.dispatchEvent(new CustomEvent('cmucoop:cards', {detail:payload.data}));
+      if (window.CMUCOOP_SYNC && typeof window.CMUCOOP_SYNC.notifyRpc === 'function') window.CMUCOOP_SYNC.notifyRpc(fn, args, br || (window.CMUCOOP_MEDIA_BRANCH === 's1' ? 's1' : 'center'));
       return payload.data;
     }).catch(function (e) {
       if (e && (e.name === 'AbortError' || e instanceof TypeError)) {

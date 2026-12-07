@@ -409,3 +409,11 @@ function linkParams() {
   }
   showLogin('');
 })();
+
+if (window.CMUCOOP_SYNC) {
+  window.CMUCOOP_SYNC.on('music', function () {
+    if (S.me) muLoad();
+  }, {
+    branch: function () { return window.CMUCOOP_MEDIA_BRANCH || 'center'; }
+  });
+}

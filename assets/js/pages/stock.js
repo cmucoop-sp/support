@@ -3612,3 +3612,11 @@ if ($('#stockNotesClear')) {
 /* ---------- เริ่มทำงาน ---------- */
 initToken();
 load();
+
+if (window.CMUCOOP_SYNC) {
+  window.CMUCOOP_SYNC.on('stock', function () {
+    if (TOKEN) load(VIEW);
+  }, {
+    canRefresh: function () { return !window.CMUCOOP_SYNC.isEditing(); }
+  });
+}

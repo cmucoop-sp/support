@@ -418,3 +418,14 @@ client.on('message', function (topic, message) {
 /* ---------- เริ่มต้น: โหลดการตั้งค่า และตรวจการเปลี่ยนแปลงทุก 60 วินาที ---------- */
 loadCfg(true);
 setInterval(function () { loadCfg(false); }, 60000);
+
+if (window.CMUCOOP_SYNC) {
+  window.CMUCOOP_SYNC.on('sound', function () { loadCfg(false); }, {
+    branch: function () { return window.CMUCOOP_MEDIA_BRANCH || 'center'; },
+    always: true
+  });
+  window.CMUCOOP_SYNC.on('music', function () { musicTick(); }, {
+    branch: function () { return window.CMUCOOP_MEDIA_BRANCH || 'center'; },
+    always: true
+  });
+}

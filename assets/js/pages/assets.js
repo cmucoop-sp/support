@@ -2164,4 +2164,12 @@
   } catch (_) {}
   if (token) startApp().catch(e => showLogin(e.message));
   else if (qrRefCode) loadQrReference();
+
+if (window.CMUCOOP_SYNC) {
+    window.CMUCOOP_SYNC.on('assets', function () {
+      if (token && user) load();
+    }, {
+      canRefresh: function () { return !window.CMUCOOP_SYNC.isEditing(); }
+    });
+  }
 })();

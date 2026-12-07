@@ -355,3 +355,8 @@ function linkParams() {
   }
   showLogin('');
 })();
+
+if (window.CMUCOOP_SYNC) {
+  window.CMUCOOP_SYNC.on('portal', function () { if (S.me) loadCardOrder(); });
+  window.CMUCOOP_SYNC.on('expiry', function () { if (S.me) loadExpiryCardCount(); });
+}

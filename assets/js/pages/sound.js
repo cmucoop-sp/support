@@ -287,3 +287,11 @@ function linkParams() {
   }
   showLogin('');
 })();
+
+if (window.CMUCOOP_SYNC) {
+  window.CMUCOOP_SYNC.on('sound', function () {
+    if (S.me) sndReloadBranch();
+  }, {
+    branch: function () { return window.CMUCOOP_MEDIA_BRANCH || 'center'; }
+  });
+}
