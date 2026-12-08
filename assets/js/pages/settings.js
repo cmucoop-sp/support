@@ -547,7 +547,7 @@ document.querySelectorAll('#btnLogout,.js-logout').forEach(function (b) {
 
 
 /* ----- ตั้งค่า (Admin) : การ์ดเมนูหลัก / Banner / ผู้ใช้งาน / เสียงประกาศ ----- */
-var ST_PANELS = ['cards', 'users', 'sound', 'tv', 'history'];
+var ST_PANELS = ['cards', 'users', 'sound', 'tv', 'history', 'backup'];
 function openSettings(p) {
   if (!S.me || S.me.role !== 'admin') return;
   setNav('settings');
@@ -1247,3 +1247,115 @@ if (window.CMUCOOP_SYNC) {
     if (S.me && !$('#st-history').classList.contains('hidden')) loadHistory();
   }, { debounce: 600 });
 }
+
+/* ----- สำรอง / ย้ายข้อมูลทั้งหมด (Export / Import ระหว่าง GitHub <-> PHP) ----- */
+(function initFullBackupUi() {
+  var expBtn = $('#bkExportBtn'), expSt = $('#bkExportStatus'), incFiles = $('#bkIncludeFiles');
+  var impInput = $('#bkImportFile'), impBtn = $('#bkImportBtn'), impPrev = $('#bkImportPreview'), impSt = $('#bkImportStatus');
+  if (!expBtn || !impBtn) return;
+  var parsedBackup = null;
+
+  expBtn.addEventListener('click', async function () {
+    if (!S.me || S.me.role !== 'admin') return;
+    expBtn.disabled = true;
+    expSt.textContent = 'กำลังดึงข้อมูลตารางทั้งหมดจากฐานข้อมูล…';
+    try {
+      var data = await call('exportAllData');
+      var files = {};
+      var fids = Array.isArray(data.fileIds) ? data.fileIds : [];
+      if (incFiles && incFiles.checked && fids.length) {
+        for (var i = 0; i < fids.length; i++) {
+          expSt.textContent = 'กำลังส่งออกไฟล์สื่อ ' + (i + 1) + ' / ' + fids.length + '…';
+          try {
+            var f = await call('exportFileChunk', fids[i]);
+            if (f && f.b64) files[f.fid] = { mime: f.mime, b64: f.b64 };
+          } catch (_) {}
+        }
+      }
+      var bundle = {
+        format: data.format || 'cmucoop-full-backup-v1',
+        runtime: data.runtime || 'unknown',
+        exportedAt: data.exportedAt || Date.now(),
+        exportedBy: data.exportedBy || (S.me ? S.me.name : ''),
+        tables: data.tables || {},
+        files: files
+      };
+      var blob = new Blob([JSON.stringify(bundle)], { type: 'application/json;charset=utf-8' });
+      var d = new Date();
+      var stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      var fname = 'cmucoop-backup-' + stamp + '.json';
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+      var rowSum = Object.keys(bundle.tables).reduce(function (acc, k) { return acc + (Array.isArray(bundle.tables[k]) ? bundle.tables[k].length : 0); }, 0);
+      var fCount = Object.keys(files).length;
+      expSt.textContent = 'ส่งออกเรียบร้อยแล้ว: ' + fname + ' (' + rowSum.toLocaleString('th-TH') + ' แถว · ' + fCount + ' ไฟล์สื่อ)';
+      toast('ส่งออกข้อมูลทั้งหมดเรียบร้อยแล้ว');
+    } catch (e) {
+      expSt.textContent = 'ส่งออกไม่สำเร็จ: ' + e.message;
+      toast(e.message, true);
+    } finally {
+      expBtn.disabled = false;
+    }
+  });
+
+  impInput.addEventListener('change', function () {
+    parsedBackup = null;
+    impBtn.disabled = true;
+    impSt.textContent = '';
+    var file = impInput.files && impInput.files[0];
+    if (!file) { impPrev.textContent = ''; return; }
+    impPrev.textContent = 'กำลังอ่านไฟล์สำรอง…';
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var obj = JSON.parse(String(reader.result || ''));
+        if (!obj || obj.format !== 'cmucoop-full-backup-v1' || !obj.tables) {
+          throw new Error('ไฟล์นี้ไม่ใช่ไฟล์สำรองข้อมูลของระบบ CMUCOOP SUPPORT');
+        }
+        parsedBackup = obj;
+        var rowSum = Object.keys(obj.tables).reduce(function (acc, k) { return acc + (Array.isArray(obj.tables[k]) ? obj.tables[k].length : 0); }, 0);
+        var fCount = obj.files ? Object.keys(obj.files).length : 0;
+        var dt = obj.exportedAt ? new Date(obj.exportedAt).toLocaleString('th-TH') : '-';
+        impPrev.textContent = 'พร้อมนำเข้า · ต้นทาง: ' + (obj.runtime || '-') + ' · ส่งออกเมื่อ: ' + dt + ' · ' + rowSum.toLocaleString('th-TH') + ' แถว · ' + fCount + ' ไฟล์สื่อ';
+        impBtn.disabled = false;
+      } catch (e) {
+        impPrev.textContent = 'อ่านไฟล์ไม่สำเร็จ: ' + e.message;
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  });
+
+  impBtn.addEventListener('click', async function () {
+    if (!parsedBackup || !S.me || S.me.role !== 'admin') return;
+    if (!confirm('ยืนยันการนำเข้าข้อมูลทั้งหมด? ข้อมูลเดิมในฐานข้อมูลปัจจุบันจะถูกแทนที่ด้วยข้อมูลจากไฟล์สำรองนี้')) return;
+    impBtn.disabled = true;
+    impSt.textContent = 'กำลังนำเข้าตารางข้อมูลทั้งหมด…';
+    try {
+      var res = await call('importAllData', {
+        format: parsedBackup.format,
+        runtime: parsedBackup.runtime,
+        exportedAt: parsedBackup.exportedAt,
+        tables: parsedBackup.tables
+      });
+      var files = parsedBackup.files && typeof parsedBackup.files === 'object' ? parsedBackup.files : {};
+      var fids = Object.keys(files);
+      for (var i = 0; i < fids.length; i++) {
+        var fid = fids[i], f = files[fid];
+        if (!f || !f.b64) continue;
+        impSt.textContent = 'กำลังนำเข้าไฟล์สื่อ ' + (i + 1) + ' / ' + fids.length + '…';
+        await call('importFileChunk', fid, f.mime || 'application/octet-stream', f.b64);
+      }
+      impSt.textContent = 'นำเข้าข้อมูลทั้งหมดเรียบร้อยแล้ว (' + (res.importedRows || 0).toLocaleString('th-TH') + ' แถว · ' + fids.length + ' ไฟล์สื่อ) — กำลังรีเฟรชหน้า…';
+      toast('นำเข้าข้อมูลทั้งหมดเรียบร้อยแล้ว');
+      setTimeout(function () { location.reload(); }, 1200);
+    } catch (e) {
+      impSt.textContent = 'นำเข้าไม่สำเร็จ: ' + e.message;
+      toast(e.message, true);
+      impBtn.disabled = false;
+    }
+  });
+})();
