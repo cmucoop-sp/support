@@ -265,4 +265,39 @@
     $('#v16PortalSearch').addEventListener('input',decorate);
     new MutationObserver(function(changes){if(cardsPending||!changes.some(function(c){return c.type==='childList'||c.attributeName==='class'||c.attributeName==='aria-busy';}))return;cardsPending=true;requestAnimationFrame(decorate);}).observe($('#portal .menu'),{childList:true,subtree:true,attributes:true,attributeFilter:['class','aria-busy']});decorate();
   }
+
+  (function initMainAppPwa(){
+    if(page==='tv'||page==='banner'||page==='receiver')return;
+    var inIframe=false;try{inIframe=window.self!==window.top;}catch(_){inIframe=true;}
+    if('serviceWorker' in navigator&&location.protocol!=='file:'){
+      navigator.serviceWorker.register('./sw-receiver.js').catch(function(){});
+    }
+    if(inIframe)return;
+    var isStandalone=(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true;
+    if(isStandalone)return;
+    var deferredPrompt=null,btn=null;
+    window.addEventListener('beforeinstallprompt',function(e){
+      e.preventDefault();deferredPrompt=e;
+      if(btn)return;
+      btn=document.createElement('button');
+      btn.type='button';btn.className='v16-nav-item';btn.id='v16PwaInstallBtn';
+      btn.style.cssText='margin:0 12px 8px;width:calc(100% - 24px);justify-content:center;border:1px solid #e4e4e7;background:#ffffff;color:#18181b;font-weight:600;';
+      btn.textContent='ติดตั้งแอปลงเครื่อง';
+      btn.addEventListener('click',async function(){
+        if(!deferredPrompt)return;
+        deferredPrompt.prompt();
+        try{await deferredPrompt.userChoice;}catch(_){}
+        deferredPrompt=null;
+        if(btn&&btn.parentNode)btn.parentNode.removeChild(btn);
+        btn=null;
+      });
+      var foot=document.querySelector('.v16-user');
+      if(foot&&foot.parentNode)foot.parentNode.insertBefore(btn,foot);
+    });
+    window.addEventListener('appinstalled',function(){
+      deferredPrompt=null;
+      if(btn&&btn.parentNode)btn.parentNode.removeChild(btn);
+      btn=null;
+    });
+  })();
 })();
