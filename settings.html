@@ -43,6 +43,7 @@
 <button data-sp="sound">เสียงประกาศ</button>
 <button data-sp="tv">ตั้งค่าหน้าแสดงผล โฆษณา</button>
 <button data-sp="history">ประวัติการใช้งาน</button>
+<button data-sp="backup">สำรอง / ย้ายข้อมูล</button>
 </nav>
 <section class="stp" id="st-cards" style="display:grid;gap:16px">
 <div class="card">
@@ -117,6 +118,31 @@
 <div class="muted" style="margin-top:6px">แสดงสูงสุด 300 รายการล่าสุดของหมวดที่เลือก · ระบบเก็บประวัติไว้ 30 วัน รายการที่เก่ากว่า 30 วันจะถูกลบอัตโนมัติ · บันทึกการเข้าสู่ระบบ การจัดการผู้ใช้ การแก้ข้อมูล เสียงประกาศ เพลง Banner สินทรัพย์ และการสร้าง PDF</div>
 </div>
 </section>
+
+<section class="stp hidden" id="st-backup" style="display:grid;gap:16px">
+<div class="card">
+<h3>ส่งออกข้อมูลทั้งหมด (Export Backup)</h3>
+<div class="muted" style="margin-bottom:12px">ดาวน์โหลดข้อมูลทั้งระบบ (ผู้ใช้, การ์ดเมนู, บาร์โค้ด, สต็อก, เช็คราคาตลาด, วันหมดอายุ, สินทรัพย์, เสียงประกาศ, แบนเนอร์ และคิวเพลง) เป็นไฟล์ <code>.json</code> เดียว ใช้สำรองข้อมูลหรือย้ายระหว่าง GitHub (Cloudflare) กับ PHP (MySQL) ได้ทันที</div>
+<label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:12px;cursor:pointer">
+<input type="checkbox" id="bkIncludeFiles" checked/> รวมไฟล์เสียงประกาศ รูปแบนเนอร์ และรูปสินทรัพย์ทั้งหมด (แนะนำสำหรับการย้ายระบบ)
+</label>
+<div class="addbar" style="margin-top:0">
+<button class="btn" id="bkExportBtn">ส่งออกข้อมูลทั้งหมด (.json)</button>
+</div>
+<div class="muted" id="bkExportStatus" style="margin-top:10px;font-size:13px"></div>
+</div>
+<div class="card">
+<h3>นำเข้าข้อมูลทั้งหมด (Import Backup)</h3>
+<div class="muted" style="margin-bottom:12px">เลือกไฟล์สำรอง <code>.json</code> ที่ส่งออกจากระบบ CMUCOOP SUPPORT (รองรับไฟล์จากทั้งฝั่ง GitHub/Cloudflare และ PHP/MySQL) การนำเข้าจะแทนที่ข้อมูลเดิมในฐานข้อมูลทั้งหมด</div>
+<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+<input type="file" id="bkImportFile" accept=".json,application/json" style="max-width:340px"/>
+<button class="btn" id="bkImportBtn" disabled>นำเข้าข้อมูลทั้งหมด</button>
+</div>
+<div class="muted" id="bkImportPreview" style="margin-top:10px;font-size:13px"></div>
+<div class="muted" id="bkImportStatus" style="margin-top:6px;font-size:13px"></div>
+</div>
+</section>
+
 <section class="stp hidden" id="st-tv">
 <div class="tv-designer">
 <div class="card st-branch-card"><div class="branch-bar" id="tvBranchBar"></div></div>
@@ -398,7 +424,7 @@
 </div>
 <div id="toast" role="status"></div>
 <script src="assets/js/pages/user-link-qr.js?v=16.8"></script>
-<script src="assets/js/pages/settings.js?v=17.7"></script>
+<script src="assets/js/pages/settings.js?v=17.11"></script>
 <script src="assets/js/shared/a11y.js?v=16.2"></script>
 </body>
 </html>
