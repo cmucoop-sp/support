@@ -506,7 +506,10 @@ function renderAll() {
   $('#bUpload').classList.toggle('hidden', !edit);
   $('#bNames').classList.toggle('hidden', !edit);
   $('#bAutoRec').classList.toggle('hidden', !edit);
-  $('#bDelGrp').classList.toggle('hidden', !edit || !F.g || D.ver !== 'cur');
+  var hasGroups = Object.keys(D.groups).length > 0;
+  $('#bDelGrp').classList.toggle('hidden', !edit || D.ver !== 'cur' || !hasGroups);
+  $('#bDelGrp').textContent = F.g ? 'ลบหมวดนี้' : 'ลบหมวด…';
+  if ($('#bClearAllMain')) $('#bClearAllMain').classList.toggle('hidden', !edit || D.ver !== 'cur' || (!hasGroups && !Object.keys(D.store || {}).length));
   $('#bSaveEdits').classList.toggle('hidden', !edit || !DIRTY);
   $('#bAutoRec').disabled = D.ver !== 'cur';
   $('#bXlsx').disabled = !D.items.length;
@@ -735,7 +738,7 @@ function renderTable() {
       '<td class="' + rCls + '"><select class="in-cell" data-f="10" aria-label="รายการแนะนำ ' + esc(x.name) + '">' + opts + '</select></td>' +
       '<td class="' + rCls + '"><input type="text" class="in-cell" data-f="11" aria-label="ราคาแนะนำ ' + esc(x.name) + '" value="' + esc(x.recPrice) + '" placeholder="ราคา">' + projectionNote(x) + '</td>' +
       '<td><input type="text" class="in-cell left" data-f="12" aria-label="หมายเหตุการแก้ไข ' + esc(x.name) + '" value="' + esc(x.editNote) + '" placeholder="หมายเหตุ"></td>' +
-      gLink(x) +
+      gLink(x).replace('</td>', ' <button type="button" class="btn ghost small mkt-del-row" data-del-row="' + x.i + '" title="ลบรายการนี้" style="color:var(--bad);border-color:var(--bad);padding:2px 7px;min-height:24px;font-size:12px;margin-top:4px">ลบ</button></td>') +
     '</tr>';
   }).join('');
   if (window.WorkspaceUI) WorkspaceUI.marketRows();
@@ -1359,7 +1362,60 @@ $('#nmGrid').addEventListener('click', function (e) {
   nmKeepEdits();
   if (deleteGroup(b.dataset.delg)) renderNmGrid();
 });
-$('#bDelGrp').addEventListener('click', function () { if (F.g) deleteGroup(F.g); });
+$('#bDelGrp').addEventListener('click', function () {
+  if (F.g) { deleteGroup(F.g); return; }
+  renderNmGrid();
+  $('#nmDlg').classList.remove('hidden');
+});
+if ($('#bClearAllMain')) {
+  $('#bClearAllMain').addEventListener('click', function () {
+    if (!D.me || !D.me.edit) return;
+    var brList = Object.keys(D.store || {});
+    var n = Object.keys(D.groups).length;
+    if (brList.length > 1) {
+      if (confirm('ต้องการลบข้อมูลสำรวจราคาตลาด "ทุกสาขาทั้งหมด" (' + brList.length + ' สาขา)?\nกด ตกลง เพื่อลบทั้งหมดทุกสาขา หรือกด ยกเลิก เพื่อเลือกเฉพาะสาขา ' + (D.br || ''))) {
+        D.store = {}; D.br = ''; D.groups = {}; D.names = {};
+        setBranch(''); F.g = ''; F.page = 0; DIRTY = false;
+        rebuildItems(); renderAll();
+        syncThen('ลบข้อมูลสำรวจราคาตลาดทั้งหมดทุกสาขาแล้ว');
+        return;
+      }
+    }
+    if (!D.br) { toast('ยังไม่มีข้อมูลให้ลบ', true); return; }
+    if (!confirm('ลบข้อมูลเช็คราคาตลาดทุกหมวดของสาขา ' + D.br + (n ? ' (' + n + ' หมวด)' : '') + ' ออกจากระบบ ?\nลบแล้วกู้คืนไม่ได้')) return;
+    Object.keys(D.groups).forEach(function (k) { delete D.groups[k]; });
+    Object.keys(D.names).forEach(function (k) { delete D.names[k]; });
+    F.g = ''; F.page = 0; DIRTY = false;
+    rebuildItems(); renderAll();
+    syncThen('ลบข้อมูลทุกหมวดของสาขา ' + D.br + ' แล้ว');
+  });
+}
+if ($('#bClearAllBranches')) {
+  $('#bClearAllBranches').addEventListener('click', function () {
+    var brList = Object.keys(D.store || {});
+    if (!brList.length) { toast('ยังไม่มีข้อมูลให้ลบ', true); return; }
+    if (!confirm('ยืนยันลบข้อมูลสำรวจราคาตลาดทั้งหมดทุกสาขา (' + brList.length + ' สาขา) ออกจากระบบ ?\nลบแล้วกู้คืนไม่ได้')) return;
+    D.store = {}; D.br = ''; D.groups = {}; D.names = {};
+    setBranch(''); F.g = ''; F.page = 0; DIRTY = false;
+    $('#nmDlg').classList.add('hidden');
+    rebuildItems(); renderAll();
+    syncThen('ลบข้อมูลสำรวจราคาตลาดทั้งหมดทุกสาขาแล้ว');
+  });
+}
+$('#mtBody').addEventListener('click', function (e) {
+  var btn = e.target.closest('button[data-del-row]');
+  if (!btn || !D.me || !D.me.edit || D.ver !== 'cur') return;
+  var idx = Number(btn.dataset.delRow), item = D.items[idx];
+  if (!item) return;
+  if (!confirm('ลบรายการ "' + (item.name || item.code) + '" ออกจากหมวด ' + item.g + ' ?')) return;
+  var gObj = D.groups[item.g];
+  if (gObj && gObj.cur && Array.isArray(gObj.cur.rows)) {
+    var pos = gObj.cur.rows.indexOf(item.raw);
+    if (pos >= 0) gObj.cur.rows.splice(pos, 1);
+  }
+  rebuildItems(); renderAll();
+  syncThen('ลบรายการ ' + (item.name || item.code) + ' แล้ว');
+});
 $('#bNames').addEventListener('click', function () {
   renderNmGrid();
   $('#nmDlg').classList.remove('hidden');

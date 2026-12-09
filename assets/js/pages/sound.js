@@ -137,10 +137,12 @@ function sndRange(a, b, f) { var o = ''; for (var i = a; i <= b; i++) o += '<opt
 function sndRender() {
   var c = SND.cfg; if (!c) return;
   $('#sKeys').innerHTML = c.buttons.map(function (b) {
-    return '<div class="kb"><span class="kl">' + esc(b.label) + '</span><button class="kbtn" data-k="' + esc(b.code) + '" data-l="' + esc(b.label) + '">' + esc(b.code.replace('_', '.')) + '</button></div>';
+    var lp = Math.max(1, parseInt(b.loopCount, 10) || 1);
+    return '<div class="kb"><span class="kl">' + esc(b.label) + (lp > 1 ? ' <small style="color:var(--accent-text)">(วน ' + lp + ' รอบ)</small>' : '') + '</span><button class="kbtn" data-k="' + esc(b.code) + '" data-l="' + esc(b.label) + '" data-lp="' + lp + '">' + esc(b.code.replace('_', '.')) + '</button></div>';
   }).join('') || '<div class="muted">ยังไม่มีเสียง — ให้ Admin นำเข้าหรืออัปโหลดไฟล์เสียงในแท็บ "ตั้งค่าเสียง"</div>';
   $('#sTimed').innerHTML = c.timed.map(function (b) {
-    return '<button class="btn ghost" data-k="' + esc(b.code) + '" data-l="' + esc(b.label) + '" data-io="1"> ' + esc(b.label) + '</button>';
+    var lp = Math.max(1, parseInt(b.loopCount, 10) || 1);
+    return '<button class="btn ghost" data-k="' + esc(b.code) + '" data-l="' + esc(b.label) + '" data-io="1" data-lp="' + lp + '"> ' + esc(b.label) + (lp > 1 ? ' (วน ' + lp + ' รอบ)' : '') + '</button>';
   }).join('') || '<div class="muted">ยังไม่มีเสียงพิเศษ</div>';
   $('#sCashier').innerHTML = sndOpts(c.cashiers);
   $('#sNotice').innerHTML = sndOpts(c.notices);
@@ -181,11 +183,13 @@ function sndTab(t) {
 $('#sTabs').addEventListener('click', function (e) { var b = e.target.closest('.stab'); if (b) sndTab(b.dataset.st); });
 $('#s-send').addEventListener('click', function (e) {
   var b = e.target.closest('button[data-k]'); if (!b) return;
-  sndPublish(SND.TF, { mode: 'file', key: b.dataset.k, withIntroOutro: !!b.dataset.io }, b.dataset.io ? b.dataset.l + ' (เปิด-ปิด)' : b.dataset.l);
+  var lp = Math.max(1, parseInt(b.dataset.lp, 10) || 1);
+  sndPublish(SND.TF, { mode: 'file', key: b.dataset.k, withIntroOutro: !!b.dataset.io, repeatCount: lp }, (b.dataset.io ? b.dataset.l + ' (เปิด-ปิด)' : b.dataset.l) + (lp > 1 ? ' · วน ' + lp + ' รอบ' : ''));
 });
 $('#s-timed').addEventListener('click', function (e) {
   var b = e.target.closest('button[data-k]'); if (!b) return;
-  sndPublish(SND.TF, { mode: 'file', key: b.dataset.k, withIntroOutro: !!b.dataset.io }, b.dataset.io ? b.dataset.l + ' (เปิด-ปิด)' : b.dataset.l);
+  var lp = Math.max(1, parseInt(b.dataset.lp, 10) || 1);
+  sndPublish(SND.TF, { mode: 'file', key: b.dataset.k, withIntroOutro: !!b.dataset.io, repeatCount: lp }, (b.dataset.io ? b.dataset.l + ' (เปิด-ปิด)' : b.dataset.l) + (lp > 1 ? ' · วน ' + lp + ' รอบ' : ''));
 });
 $('#sCashierSend').addEventListener('click', function () {
   var c = $('#sCashier').value, n = $('#sNotice').value;

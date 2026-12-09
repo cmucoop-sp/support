@@ -241,8 +241,8 @@
     $('#locationChoices').innerHTML = data.locations.map(v => '<option value="' + esc(v) + '"></option>').join('');
     $('#resultInfo').textContent = fmtInt.format(data.total) + ' รายการ' + ($('#statusFilter').value ? ' · ' + statuses[$('#statusFilter').value] : ' · ทุกสถานะ');
     $('#netSummary').textContent = 'ราคาสินทรัพย์สุทธิตามตัวกรอง ' + fmtMoney.format(data.summary.net) + ' บาท';
-    $('#rows').innerHTML = data.rows.length ? data.rows.map(rowHtml).join('') : '<tr><td colspan="20" class="empty"><strong>' + (allCount ? 'ไม่พบรายการตามตัวกรอง' : 'เริ่มบันทึกรายการสินทรัพย์') + '</strong>' + (allCount ? 'ลองเปลี่ยนคำค้น สถานที่ หรือสถานะ' : 'เพิ่มรายการแรกพร้อมรูปภาพและข้อมูลสินทรัพย์') + (data.me.edit ? '<br><button type="button" class="button primary" data-new>+ เพิ่มสินทรัพย์</button>' : '') + '</td></tr>';
-    $('#totals').innerHTML = data.total ? '<tr><td colspan="11">รวมตามตัวกรอง ' + fmtInt.format(data.total) + ' รายการ</td><td class="num">' + amount(data.summary.total) + '</td><td class="num">–</td>' + ['opening', 'increase', 'decrease', 'closing', 'net'].map(k => '<td class="num">' + amount(data.summary[k]) + '</td>').join('') + '<td colspan="2"></td></tr>' : '';
+    $('#rows').innerHTML = data.rows.length ? data.rows.map(rowHtml).join('') : '<tr><td colspan="19" class="empty"><strong>' + (allCount ? 'ไม่พบรายการตามตัวกรอง' : 'เริ่มบันทึกรายการสินทรัพย์') + '</strong>' + (allCount ? 'ลองเปลี่ยนคำค้น สถานที่ หรือสถานะ' : 'เพิ่มรายการแรกพร้อมรูปภาพและข้อมูลสินทรัพย์') + (data.me.edit ? '<br><button type="button" class="button primary" data-new>+ เพิ่มสินทรัพย์</button>' : '') + '</td></tr>';
+    $('#totals').innerHTML = data.total ? '<tr><td colspan="10">รวมตามตัวกรอง ' + fmtInt.format(data.total) + ' รายการ</td><td class="num">' + amount(data.summary.total) + '</td><td class="num">–</td>' + ['opening', 'increase', 'decrease', 'closing', 'net'].map(k => '<td class="num">' + amount(data.summary[k]) + '</td>').join('') + '<td colspan="2"></td></tr>' : '';
     const maxPage = Math.max(1, Math.ceil(data.total / data.pageSize));
     $('#pageInfo').textContent = 'หน้า ' + page + ' / ' + fmtInt.format(maxPage); $('#prev').disabled = page <= 1; $('#next').disabled = page >= maxPage;
     $('#updated').textContent = 'โหลดล่าสุด ' + fmtTime.format(new Date()) + ' · ข้อมูลตัวเลขตามทะเบียนที่บันทึก';
@@ -261,7 +261,7 @@
       const checked = r.status === key;
       return '<td class="status-cell"><button type="button" class="status-box substatus-toggle ' + (checked ? 'state-check' : 'state-none') + '" data-status-toggle="' + esc(r.id) + '" data-status-key="' + key + '"' + (canEdit ? '' : ' disabled') + ' aria-label="' + esc(label + ': ' + r.name) + '" title="คลิกเพื่อตั้งค่า ' + esc(label) + '">' + (checked ? '✓' : '') + '</button></td>';
     }).join('');
-    return '<tr data-row-id="' + esc(r.id) + '"' + (isHighlight ? ' class="qr-highlight"' : '') + '><td class="seq-cell">' + fmtInt.format(r.seq) + '</td><td>' + photo + '</td><td>' + (url ? '<a class="image-link" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.imageUrl) + '</a>' : '<span class="muted">–</span>') + '</td>' +
+    return '<tr data-row-id="' + esc(r.id) + '"' + (isHighlight ? ' class="qr-highlight"' : '') + '><td class="seq-cell">' + fmtInt.format(r.seq) + '</td><td>' + photo + '</td>' +
       '<td><span class="asset-name">' + esc(r.name) + '</span></td><td class="asset-code">' + esc(r.code || '–') + '</td><td>' + date(r.received) + '</td><td>' + esc(r.location || '–') + '</td>' +
       normalCell + otherStatusCells +
       '<td class="num">' + amount(r.total) + '</td><td class="num">' + (r.rate == null ? '–' : fmtMoney.format(r.rate) + '%') + '</td>' + ['opening', 'increase', 'decrease', 'closing', 'net'].map(k => '<td class="num">' + amount(r[k]) + '</td>').join('') +
@@ -331,12 +331,15 @@
   }
 
   function previewImage() {
+    const clearBtn = $('#clearImageBtn');
     if (pendingImageData && pendingImageData.dataUrl) {
       $('#imagePreview').innerHTML = '<img src="' + esc(pendingImageData.dataUrl) + '" alt="ตัวอย่างรูปภาพสินทรัพย์ที่อัปโหลด">';
+      if (clearBtn) clearBtn.hidden = !(data && data.me && data.me.edit);
       return;
     }
     const url = safeUrl($('#imageUrl').value.trim());
     $('#imagePreview').innerHTML = url ? '<img src="' + esc(url) + '" alt="ตัวอย่างรูปภาพสินทรัพย์" referrerpolicy="no-referrer">' : '<span>ตัวอย่างรูปภาพ</span>';
+    if (clearBtn) clearBtn.hidden = !url || !(data && data.me && data.me.edit);
   }
 
   function openForm(r = null) {
@@ -344,7 +347,7 @@
     if (!r && !data.me.edit) return;
     pendingImageData = null;
     if ($('#imageFile')) $('#imageFile').value = '';
-    if ($('#uploadStatus')) $('#uploadStatus').textContent = 'วางลิงก์รูปภาพ หรืออัปโหลดไฟล์รูปเพื่อให้ฝังไปกับไฟล์ Excel ได้อัตโนมัติ';
+    if ($('#uploadStatus')) $('#uploadStatus').textContent = 'อัปโหลดไฟล์รูปเพื่อเก็บไว้ในระบบและฝังไปกับไฟล์ Excel ได้อัตโนมัติ';
     formState = r ? { id: r.id, version: r.version, requestId: null, row: r } : { id: null, requestId: crypto.randomUUID(), version: null, row: null };
     $('#assetForm').reset(); $('#formError').textContent = '';
     const values = r || { seq: data.nextSeq, status: 'normal', normalMark: 'check' };
@@ -489,6 +492,15 @@
     return [h1, h2, h3, h4].map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
   }
 
+  if ($('#clearImageBtn')) {
+    $('#clearImageBtn').addEventListener('click', () => {
+      pendingImageData = null;
+      if ($('#imageFile')) $('#imageFile').value = '';
+      if ($('#imageUrl')) $('#imageUrl').value = '';
+      if ($('#uploadStatus')) $('#uploadStatus').textContent = 'ลบรูปภาพแล้ว (กดบันทึกเพื่อยืนยัน)';
+      previewImage();
+    });
+  }
   if ($('#uploadImageBtn') && $('#imageFile')) {
     $('#uploadImageBtn').addEventListener('click', () => $('#imageFile').click());
     $('#imageFile').addEventListener('change', async () => {

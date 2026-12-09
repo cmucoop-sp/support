@@ -531,10 +531,17 @@ function renderVerTabs() {
 }
 function roNote() { return D.me && !D.me.edit ? ' · <b style="color:#ffffff;text-decoration:underline">สิทธิ์: ดูอย่างเดียว</b>' : ''; }
 function renderInfo() {
-  var m = D.meta, el = $('#info');
-  if (!m) { el.innerHTML = D.me ? 'ผู้ใช้: ' + esc(D.me.name) + roNote() : ''; return; }
+  var m = D.meta, el = $('#info'), sum = $('#infoSummary');
+  if (!m) {
+    if (sum) sum.textContent = 'รายละเอียดอัปเดต';
+    el.innerHTML = D.me ? 'ผู้ใช้: ' + esc(D.me.name) + roNote() : '';
+    return;
+  }
   var days = Math.floor((Date.now() - m.ts) / 86400000);
-  el.innerHTML = (D.ver === 'prev' ? '<b style="color:#ffffff;text-decoration:underline">ฉบับก่อนหน้า</b> · ' : '') + 'อัปเดตล่าสุด ' + esc(fmtTs(m.ts)) + ' โดย ' + esc(m.who) + (D.ver === 'cur' && days >= 30 ? ' <b style="color:#ffffff;text-decoration:underline">· ผ่านมา ' + days + ' วันแล้ว ควรอัปโหลดใหม่</b>' : '') +
+  if (sum) {
+    sum.innerHTML = 'รายละเอียดอัปเดต · ' + (D.ver === 'prev' ? '<b style="color:var(--bad)">ฉบับก่อนหน้า</b> · ' : '') + 'อัปเดตล่าสุด ' + esc(fmtTs(m.ts)) + (D.ver === 'cur' && days >= 30 ? ' <b style="color:var(--bad)">(' + days + ' วัน)</b>' : '');
+  }
+  el.innerHTML = (D.ver === 'prev' ? '<b style="color:var(--bad);text-decoration:underline">ฉบับก่อนหน้า</b> · ' : '') + 'อัปเดตล่าสุด ' + esc(fmtTs(m.ts)) + ' โดย ' + esc(m.who) + (D.ver === 'cur' && days >= 30 ? ' <b style="color:var(--bad);text-decoration:underline">· ผ่านมา ' + days + ' วันแล้ว ควรอัปโหลดใหม่</b>' : '') +
     (m.file ? '<br>ไฟล์ ' + esc(m.file) : '') + roNote() + brStatus();
 }
 function brStatus() {                                // อัปเดตล่าสุดรายสาขา (จากเมตาที่เก็บไว้ต่อหมวด) · เกิน 30 วันขึ้นเตือน

@@ -360,8 +360,8 @@ function checkInternalSchedule() {
   if (!CFGD) return;
   var now = new Date(), h = now.getHours(), m = now.getMinutes(), cur = pad(h) + ':' + pad(m), curDate = todayIso(now);
   if (cur === lastPlayedTimeStr) return;
-  var key = null, found = false, matchedRep = null;
-  CFGD.schedule.forEach(function (s) { if (s.time === cur && matchDateRule(s, curDate)) { key = s.key; found = true; } });
+  var key = null, found = false, matchedRep = null, matchedLoop = 0;
+  CFGD.schedule.forEach(function (s) { if (s.time === cur && matchDateRule(s, curDate)) { key = s.key; found = true; matchedLoop = parseInt(s.loopCount, 10) || 0; } });
   if (!found) {
     var list = Array.isArray(CFGD.repeats) ? CFGD.repeats : (CFGD.daytime && CFGD.daytime.on ? [CFGD.daytime] : []);
     var tm = h * 60 + m;
@@ -376,6 +376,7 @@ function checkInternalSchedule() {
       if (inRange && elapsed % interval === 0) {
         key = String(r.key);
         matchedRep = r;
+        matchedLoop = parseInt(r.loopCount, 10) || 0;
         break;
       }
     }
@@ -384,9 +385,10 @@ function checkInternalSchedule() {
   lastPlayedTimeStr = cur;
   var it = findItem(key);
   if (!it) return;
+  var loops = Math.max(1, Math.min(10, matchedLoop || parseInt(it.loopCount, 10) || 1));
   var logKind = found ? 'ตามตารางเวลา' : 'ประกาศซ้ำ (' + (matchedRep && matchedRep.start || '09:00') + '–' + (matchedRep && matchedRep.end || '19:00') + ')';
-  try { google.script.run.withFailureHandler(function () {}).soundScheduleLog(cur, key, logKind, isPlayingBusy); } catch (e) {}
-  triggerAnnouncement(it.id, true, it.label, 1, 0);
+  try { google.script.run.withFailureHandler(function () {}).soundScheduleLog(cur, key, logKind + (loops > 1 ? ' · วน ' + loops + ' รอบ' : ''), isPlayingBusy); } catch (e) {}
+  triggerAnnouncement(it.id, true, it.label, loops, 0);
 }
 setInterval(checkInternalSchedule, 1000);
 
@@ -408,7 +410,7 @@ client.on('message', function (topic, message) {
       triggerCashierNotice(p.cashier, p.noticeType);
     } else if (topic === topicFile || p.mode === 'file' || p.key) {
       var key = String(p.key), it = findItem(key), label = it ? it.label : 'รหัส ' + key;
-      if (it) triggerAnnouncement(it.id, p.withIntroOutro, label, p.repeatCount || 1, p.intervalMinutes || 0);
+      if (it) triggerAnnouncement(it.id, p.withIntroOutro, label, p.repeatCount || it.loopCount || 1, p.intervalMinutes || 0);
     } else if (topic === topicSpeech || p.mode === 'speech') {
       triggerStaffCall(p);
     }

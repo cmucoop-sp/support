@@ -331,7 +331,7 @@ async function startApp(me) {
   try { if (me && me.role) sessionStorage.setItem('pm_me', JSON.stringify(me)); } catch (e) {}
   await loadCardOrder();
   var sp = S.initSp; S.initSp = '';
-  openSettings(ST_PANELS.indexOf(sp) >= 0 ? sp : 'cards');
+  openSettings(ST_PANELS.indexOf(sp) >= 0 ? sp : '');
 }
 
 /* ----- ลำดับการ์ดเมนูหลัก (Admin จัดได้) ----- */
@@ -404,10 +404,14 @@ function renderSortList() {
     var hidden = k !== 'settings' && !!CARD_WORK_HIDDEN[k];
     var visibility = '<label class="card-visibility"><input type="checkbox" data-card-hidden="' + esc(k) + '" aria-label="ซ่อนการ์ด ' + esc(cu ? w.t : cur) + '"' + (hidden ? ' checked' : '') + (k === 'settings' || !CARD_VISIBILITY_READY ? ' disabled' : '') + '> <span>' + (k === 'settings' ? 'การ์ดตั้งค่าแสดงเสมอ' : 'ซ่อนการ์ดนี้') + '</span></label>';
     var tabMode = '<label class="card-open-mode"><span>เมื่อกดการ์ด</span><select data-card-target="' + esc(k) + '" aria-label="การเปิดแท็บของ ' + esc(cu ? w.t : cur) + '"' + (CARD_TAB_READY ? '' : ' disabled') + '><option value="_self"' + (!CARD_WORK_NEW_TABS[k] ? ' selected' : '') + '>เปิดแท็บเดิม</option><option value="_blank"' + (CARD_WORK_NEW_TABS[k] ? ' selected' : '') + '>เปิดแท็บใหม่</option></select></label>';
-    return '<div class="pitem' + (hidden ? ' is-card-hidden' : '') + '" style="display:block"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px">' +
-      '<span style="display:flex;gap:6px;align-items:center;flex:1;min-width:0"><b>' + (i + 1) + '.</b> ' + title + '</span><span style="white-space:nowrap">' +
-      '<button class="btn ghost small" data-m="-1" data-i="' + i + '"' + (i === 0 ? ' disabled' : '') + '>▲</button> ' +
-      '<button class="btn ghost small" data-m="1" data-i="' + i + '"' + (i === last ? ' disabled' : '') + '>▼</button>' + del + '</span></div>' + visibility + link + tabMode + '</div>';
+    return '<div class="pitem st-card-tile' + (hidden ? ' is-card-hidden' : '') + '">' +
+      '<div class="st-card-tile-top"><span class="st-card-num">#' + (i + 1) + '</span><span class="st-card-moves">' +
+      '<button type="button" class="btn ghost small" data-m="-1" data-i="' + i + '" title="เลื่อนไปก่อนหน้า"' + (i === 0 ? ' disabled' : '') + '>◀</button>' +
+      '<button type="button" class="btn ghost small" data-m="1" data-i="' + i + '" title="เลื่อนไปถัดไป"' + (i === last ? ' disabled' : '') + '>▶</button>' + del +
+      '</span></div>' +
+      '<div class="st-card-tile-body">' + title + link + '</div>' +
+      '<div class="st-card-tile-foot">' + visibility + tabMode + '</div>' +
+    '</div>';
   }).join('');
 }
 $('#sortList').addEventListener('input', function (e) {
@@ -548,15 +552,28 @@ document.querySelectorAll('#btnLogout,.js-logout').forEach(function (b) {
 
 /* ----- ตั้งค่า (Admin) : การ์ดเมนูหลัก / Banner / ผู้ใช้งาน / เสียงประกาศ ----- */
 var ST_PANELS = ['cards', 'users', 'sound', 'tv', 'history', 'backup'];
+var ST_TITLES = { cards: 'การ์ดเมนูหลัก', users: 'ผู้ใช้งาน', sound: 'เสียงประกาศ', tv: 'ตั้งค่าหน้าแสดงผล โฆษณา', history: 'ประวัติการใช้งาน', backup: 'สำรอง / ย้ายข้อมูล' };
+function stShowHome() {
+  $('.pwrap').classList.remove('tv-editor-open');
+  $('#stNav').classList.remove('hidden');
+  if ($('#stSubhead')) $('#stSubhead').classList.add('hidden');
+  ST_PANELS.forEach(function (k) { $('#st-' + k).classList.add('hidden'); });
+  document.querySelectorAll('#stNav button').forEach(function (b) { b.classList.remove('on'); });
+}
 function openSettings(p) {
   if (!S.me || S.me.role !== 'admin') return;
   setNav('settings');
   $('#stMe').textContent = S.me.name + ' (Admin)';
-  stPanel(p || 'cards');
+  if (p) stPanel(p);
+  else stShowHome();
 }
 function stPanel(p) {
   if (p === 'banner') { p = 'tv'; TVC.pendingTab = 'ads'; }
+  if (ST_PANELS.indexOf(p) < 0) { stShowHome(); return; }
   $('.pwrap').classList.toggle('tv-editor-open', p === 'tv');
+  $('#stNav').classList.add('hidden');
+  if ($('#stSubhead')) $('#stSubhead').classList.remove('hidden');
+  if ($('#stSubTitle')) $('#stSubTitle').textContent = ST_TITLES[p] || 'ตั้งค่าระบบ';
   document.querySelectorAll('#stNav button').forEach(function (b) { b.classList.toggle('on', b.dataset.sp === p); });
   ST_PANELS.forEach(function (k) { $('#st-' + k).classList.toggle('hidden', k !== p); });
   if (p === 'cards') stCardsLoad();
@@ -566,6 +583,7 @@ function stPanel(p) {
   else if (p === 'history') openHistory();
 }
 $('#stNav').addEventListener('click', function (e) { var b = e.target.closest('button[data-sp]'); if (b) stPanel(b.dataset.sp); });
+if ($('#stBackBtn')) $('#stBackBtn').addEventListener('click', stShowHome);
 
 var B = { list: [], busy: false, loaded: false, loadId: 0 };
 var BANNER_HINT = 'รองรับ JPG, PNG, WEBP, GIF · ระบบย่อรูปให้ด้านยาวไม่เกิน 1600 px ก่อนอัปโหลด (GIF ไม่ย่อ) · เลือกได้หลายไฟล์พร้อมกัน';
@@ -763,17 +781,18 @@ function sndKeyOptions(cur) {
 function sndRenderAdmin() {
   var A = SND.all, by = function (t) { return A.filter(function (x) { return x.type === t; }); };
   var sndScopeTag = function (x) { return x.allBranches ? ' <span class="tag">ทุกสาขา</span>' : ''; };
+  var sndLoopTag = function (n) { return n > 1 ? ' <span class="tag">วน ' + n + ' รอบ</span>' : ''; };
   sndFill('#sBodyBtn', by('ปุ่ม'), function (x) {
-    return '<tr><td><b>' + esc(x.code) + '</b></td><td>' + esc(x.label) + sndScopeTag(x) + '</td><td>' + sndFile(x) + '</td>' + sndSt(x) + sndActs(x) + '</tr>';
+    return '<tr><td><b>' + esc(x.code) + '</b></td><td>' + esc(x.label) + sndLoopTag(sndParseLoop(x.value)) + sndScopeTag(x) + '</td><td>' + sndFile(x) + '</td>' + sndSt(x) + sndActs(x) + '</tr>';
   }, 5, 'ยังไม่มีปุ่ม');
   var sch = by('เวลา').sort(function (a, b) { return a.code < b.code ? -1 : a.code > b.code ? 1 : 0; });
   sndFill('#sBodySch', sch, function (x) {
     var sv = sndParseSch(x.value), s = sndSoundByKey(sv.key);
-    return '<tr><td><b>' + esc(x.code) + ' น.</b></td><td>' + sndDateSummaryHtml(sv) + '</td><td><b>' + esc(sv.key) + '</b>' + (s ? ' · ' + esc(s.label) : ' <span class="tag">ไม่พบเสียงรหัสนี้</span>') +
+    return '<tr><td><b>' + esc(x.code) + ' น.</b></td><td>' + sndDateSummaryHtml(sv) + '</td><td><b>' + esc(sv.key) + '</b>' + (s ? ' · ' + esc(s.label) : ' <span class="tag">ไม่พบเสียงรหัสนี้</span>') + sndLoopTag(sv.loopCount || 1) +
       '</td><td>' + (s ? sndFile(s) : '-') + '</td>' + sndSt(x) + sndActs(x) + '</tr>';
   }, 6, 'ยังไม่มีเวลาที่ตั้งไว้');
   sndFill('#sBodyTimed', by('เสียงตามเวลา'), function (x) {
-    return '<tr><td><b>' + esc(x.code) + '</b></td><td>' + esc(x.label) + sndScopeTag(x) + '</td><td>' + sndFile(x) + '</td>' + sndSt(x) + sndActs(x) + '</tr>';
+    return '<tr><td><b>' + esc(x.code) + '</b></td><td>' + esc(x.label) + sndLoopTag(sndParseLoop(x.value)) + sndScopeTag(x) + '</td><td>' + sndFile(x) + '</td>' + sndSt(x) + sndActs(x) + '</tr>';
   }, 5, 'ยังไม่มีไฟล์เสียง');
   var f = $('#sFilter').value, oth = A.filter(function (x) { return SND_OTHER.indexOf(x.type) >= 0 && (!f || x.type === f); });
   sndFill('#sBody', oth, function (x) {
@@ -783,7 +802,7 @@ function sndRenderAdmin() {
   sndFill('#sBodyRep', reps, function (r) {
     var s = sndSoundByKey(r.key);
     return '<tr><td><b>' + esc(r.start) + '–' + esc(r.end) + ' น.</b></td><td>ทุก ' + esc(r.interval) + ' นาที</td><td>' + sndDateSummaryHtml(r) + '</td><td><b>' + esc(r.key) + '</b>' +
-      (s ? ' · ' + esc(s.label) : ' <span class="tag">ไม่พบเสียงรหัสนี้</span>') +
+      (s ? ' · ' + esc(s.label) : ' <span class="tag">ไม่พบเสียงรหัสนี้</span>') + sndLoopTag(r.loopCount || 1) +
       '</td><td>' + (s ? sndFile(s) : '-') + '</td><td>' + (r.on ? 'ใช้งาน' : 'ปิด') + '</td>' +
       '<td class="act"><div class="actw"><button class="btn ghost small" data-a="editRep" data-id="' + esc(r.id) + '">แก้ไข</button>' +
       '<button class="btn danger small" data-a="delRep" data-id="' + esc(r.id) + '">ลบ</button></div></td></tr>';
@@ -819,15 +838,61 @@ function sndNormDateRule(o) {
   }
   return { dateMode: 'forever' };
 }
+function sndClampLoop(v) {
+  var n = parseInt(v, 10) || 1;
+  return n < 1 ? 1 : n > 10 ? 10 : n;
+}
+function sndParseLoop(val) {
+  var raw = String(val || '').trim();
+  if (!raw) return 1;
+  if (raw.charAt(0) === '{') {
+    try {
+      var o = JSON.parse(raw);
+      if (o && typeof o === 'object') {
+        if (Object.prototype.hasOwnProperty.call(o, 'loop') && !o.loop) return 1;
+        if (o.loopCount != null) return sndClampLoop(o.loopCount);
+      }
+    } catch (_) {}
+    return 1;
+  }
+  var m = /^loop:(\d+)$/i.exec(raw);
+  if (m) return sndClampLoop(m[1]);
+  if (/^\d+$/.test(raw)) return sndClampLoop(raw);
+  return 1;
+}
+function sndBindLoopCtrl(chkSel, numSel) {
+  var chk = $(chkSel), num = $(numSel);
+  if (!chk || !num) return;
+  chk.addEventListener('change', function () {
+    num.disabled = !chk.checked;
+    if (chk.checked && (parseInt(num.value, 10) || 0) < 2) num.value = '2';
+  });
+}
+function sndSetLoopCtrl(chkSel, numSel, loopCount) {
+  var chk = $(chkSel), num = $(numSel);
+  if (!chk || !num) return;
+  var n = sndClampLoop(loopCount);
+  chk.checked = n > 1;
+  num.value = String(n > 1 ? n : 2);
+  num.disabled = !chk.checked;
+}
+function sndReadLoopCtrl(chkSel, numSel) {
+  var chk = $(chkSel), num = $(numSel);
+  if (!chk || !chk.checked) return 1;
+  return Math.max(2, sndClampLoop(num ? num.value : 2));
+}
+sndBindLoopCtrl('#sdLoop', '#sdLoopCount');
+sndBindLoopCtrl('#schLoop', '#schLoopCount');
+sndBindLoopCtrl('#repLoop', '#repLoopCount');
 function sndParseSch(val) {
   var raw = String(val || '').trim();
   if (raw.charAt(0) === '{') {
     try {
       var o = JSON.parse(raw);
-      if (o && typeof o === 'object' && o.key) return Object.assign({ key: String(o.key) }, sndNormDateRule(o));
+      if (o && typeof o === 'object' && o.key) return Object.assign({ key: String(o.key), loopCount: o.loopCount != null ? sndClampLoop(o.loopCount) : 1 }, sndNormDateRule(o));
     } catch (_) {}
   }
-  return { key: raw, dateMode: 'forever' };
+  return { key: raw, loopCount: 1, dateMode: 'forever' };
 }
 function sndDateSummaryHtml(r) {
   var dr = sndNormDateRule(r);
@@ -913,7 +978,7 @@ function sndRepeatRows() {
   var findCfg = function (code) { return A.filter(function (x) { return x.type === 'ตั้งค่า' && x.code === code; })[0]; };
   var d = findCfg('daytime');
   if (d) {
-    var dk = findCfg('daytimeKey'), ds = findCfg('daytimeStart'), de = findCfg('daytimeEnd'), dd = findCfg('daytimeDate');
+    var dk = findCfg('daytimeKey'), ds = findCfg('daytimeStart'), de = findCfg('daytimeEnd'), dd = findCfg('daytimeDate'), dl = findCfg('daytimeLoop');
     var dr = { dateMode: 'forever' };
     if (dd && dd.value) { try { dr = sndNormDateRule(JSON.parse(dd.value)); } catch (_) {} }
     out.push(Object.assign({
@@ -922,6 +987,7 @@ function sndRepeatRows() {
       start: ds && hhmm.test(ds.value) ? ds.value : '09:00',
       end: de && hhmm.test(de.value) ? de.value : '19:00',
       interval: Math.max(1, parseInt(d.value, 10) || 30),
+      loopCount: dl ? sndClampLoop(dl.value) : 1,
       on: !!d.on
     }, dr));
   }
@@ -929,7 +995,7 @@ function sndRepeatRows() {
     try {
       var v = JSON.parse(x.value || '{}');
       if (v && v.key && hhmm.test(v.start || '') && hhmm.test(v.end || '')) {
-        out.push(Object.assign({ id: x.code, legacy: false, row: x.row, code: x.code, key: String(v.key), start: v.start, end: v.end, interval: Math.max(1, parseInt(v.interval, 10) || 30), on: !!x.on }, sndNormDateRule(v)));
+        out.push(Object.assign({ id: x.code, legacy: false, row: x.row, code: x.code, key: String(v.key), start: v.start, end: v.end, interval: Math.max(1, parseInt(v.interval, 10) || 30), loopCount: v.loopCount != null ? sndClampLoop(v.loopCount) : 1, on: !!x.on }, sndNormDateRule(v)));
       }
     } catch (_) {}
   });
@@ -945,6 +1011,7 @@ function sndOpenRep(r) {
   $('#repEnd').value = r ? r.end : '19:00';
   $('#repInt').value = r ? String(r.interval) : '30';
   $('#repStatus').value = r && !r.on ? 'ปิด' : 'ใช้งาน';
+  sndSetLoopCtrl('#repLoop', '#repLoopCount', r ? r.loopCount : 1);
   sndFillDateControls('rep', r || { dateMode: 'forever' });
   $('#repModal').classList.remove('hidden');
 }
@@ -957,19 +1024,23 @@ $('#repSave').addEventListener('click', function () {
   if (!hhmm.test(st) || !hhmm.test(en)) { toast('กรุณาเลือกเวลาเริ่มต้นและเวลาสิ้นสุดให้ถูกต้อง', true); return; }
   if (!(iv >= 1 && iv <= 720)) { toast('ช่วงนาทีต้องอยู่ระหว่าง 1–720 นาที', true); return; }
   var dr = sndReadDateControls('rep'); if (!dr) return;
+  var lp = sndReadLoopCtrl('#repLoop', '#repLoopCount');
   var e0 = SND.editRep;
   busy(this, async function () {
     if (e0 && e0.legacy) {
       var findCfg = function (code) { return SND.all.filter(function (x) { return x.type === 'ตั้งค่า' && x.code === code; })[0]; };
-      var d = findCfg('daytime'), dk = findCfg('daytimeKey'), ds = findCfg('daytimeStart'), de = findCfg('daytimeEnd'), dd = findCfg('daytimeDate');
+      var d = findCfg('daytime'), dk = findCfg('daytimeKey'), ds = findCfg('daytimeStart'), de = findCfg('daytimeEnd'), dd = findCfg('daytimeDate'), dl = findCfg('daytimeLoop');
       await call('saveSound', { row: d ? d.row : 0, type: 'ตั้งค่า', code: 'daytime', label: 'ประกาศซ้ำช่วง ' + st + '–' + en + ' (ทุก ' + iv + ' นาที)', value: String(iv), status: status });
       await call('saveSound', { row: dk ? dk.row : 0, type: 'ตั้งค่า', code: 'daytimeKey', label: 'เสียงที่เล่นในช่วงประกาศซ้ำ (ค่าเพิ่มเติม = รหัสเสียง)', value: key, status: 'ใช้งาน' });
       await call('saveSound', { row: ds ? ds.row : 0, type: 'ตั้งค่า', code: 'daytimeStart', label: 'เวลาเริ่มต้นประกาศซ้ำ', value: st, status: 'ใช้งาน' });
       await call('saveSound', { row: de ? de.row : 0, type: 'ตั้งค่า', code: 'daytimeEnd', label: 'เวลาสิ้นสุดประกาศซ้ำ', value: en, status: 'ใช้งาน' });
       await call('saveSound', { row: dd ? dd.row : 0, type: 'ตั้งค่า', code: 'daytimeDate', label: 'วันที่ประกาศซ้ำ', value: JSON.stringify(dr), status: 'ใช้งาน' });
+      await call('saveSound', { row: dl ? dl.row : 0, type: 'ตั้งค่า', code: 'daytimeLoop', label: 'จำนวนรอบวนลูปประกาศซ้ำ', value: String(lp), status: 'ใช้งาน' });
     } else {
       var code = e0 ? e0.code : ('repeat_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5));
-      var val = JSON.stringify(Object.assign({ key: key, start: st, end: en, interval: iv }, dr));
+      var valObj = Object.assign({ key: key, start: st, end: en, interval: iv }, dr);
+      if (lp > 1) valObj.loopCount = lp;
+      var val = JSON.stringify(valObj);
       await call('saveSound', { row: e0 ? e0.row : 0, type: 'ตั้งค่า', code: code, label: 'ประกาศซ้ำ ' + st + '–' + en + ' (ทุก ' + iv + ' นาที)', value: val, status: status });
     }
     $('#repModal').classList.add('hidden');
@@ -1019,6 +1090,7 @@ function sndOpenSch(x) {
   $('#schStatus').value = x && !x.on ? 'ปิด' : 'ใช้งาน';
   $('#schSingleWrap').classList.toggle('hidden', !x);
   $('#schMultiWrap').classList.toggle('hidden', !!x);
+  sndSetLoopCtrl('#schLoop', '#schLoopCount', sv.loopCount || 1);
   sndFillDateControls('sch', sv);
   if (!x) sndRenderSchChips();
   $('#schModal').classList.remove('hidden');
@@ -1029,7 +1101,10 @@ $('#schSave').addEventListener('click', function () {
   var key = $('#schKey').value, e0 = SND.editSch, st = $('#schStatus').value;
   if (!key) { toast('กรุณาเลือกเสียงที่จะประกาศ', true); return; }
   var dr = sndReadDateControls('sch'); if (!dr) return;
-  var storedVal = dr.dateMode === 'forever' ? key : JSON.stringify(Object.assign({ key: key }, dr));
+  var lp = sndReadLoopCtrl('#schLoop', '#schLoopCount');
+  var schObj = Object.assign({ key: key }, dr);
+  if (lp > 1) schObj.loopCount = lp;
+  var storedVal = (dr.dateMode === 'forever' && lp <= 1) ? key : JSON.stringify(schObj);
   if (e0) {
     busy(this, async function () {
       await call('saveSound', { row: e0.row, type: 'เวลา', code: $('#schTime').value, label: 'เล่นเสียงรหัส ' + key, value: storedVal, status: st });
@@ -1091,12 +1166,16 @@ $('#st-sound').addEventListener('click', async function (e) {
     catch (err) { toast(err.message, true); }
   }
 });
+function sndSupportsLoop(t) { return t === 'ปุ่ม' || t === 'เสียงตามเวลา'; }
 function sndTypeUi() {
   var t = $('#sdType').value;
   $('#sdHint').textContent = SND_HINT[t] || '';
   var need = sndNeedFile(t);
+  var hasLoop = sndSupportsLoop(t);
   $('#sdFileRow').classList.toggle('hidden', !need);
   if ($('#sdAllBranchesRow')) $('#sdAllBranchesRow').classList.toggle('hidden', !need);
+  if ($('#sdLoopRow')) $('#sdLoopRow').classList.toggle('hidden', !hasLoop);
+  if ($('#sdValueWrap')) $('#sdValueWrap').classList.toggle('hidden', hasLoop);
 }
 $('#sdType').addEventListener('change', sndTypeUi);
 function sndOpenEdit(x, preset) {
@@ -1105,6 +1184,7 @@ function sndOpenEdit(x, preset) {
   $('#sdType').value = x ? x.type : (preset || $('#sFilter').value || 'ปุ่ม');
   $('#sdCode').value = x ? x.code : ''; $('#sdLabel').value = x ? x.label : '';
   $('#sdValue').value = x ? x.value : ''; $('#sdStatus').value = x && !x.on ? 'ปิด' : 'ใช้งาน';
+  sndSetLoopCtrl('#sdLoop', '#sdLoopCount', x ? sndParseLoop(x.value) : 1);
   $('#sdFile').value = '';
   $('#sdCur').textContent = x && x.id ? 'ไฟล์ปัจจุบัน: ' + x.file + ' (เลือกไฟล์ใหม่เพื่อเปลี่ยน)' : '';
   if ($('#sdAllBranches')) $('#sdAllBranches').checked = !!(x && x.allBranches);
@@ -1123,9 +1203,15 @@ function sndReadFile(f) {
   });
 }
 $('#sdSave').addEventListener('click', function () {
-  var p = { row: SND.edit ? SND.edit.row : 0, type: $('#sdType').value, code: $('#sdCode').value.trim(), label: $('#sdLabel').value.trim(),
-            value: $('#sdValue').value.trim(), status: $('#sdStatus').value,
-            allBranches: sndNeedFile($('#sdType').value) && !!($('#sdAllBranches') && $('#sdAllBranches').checked) };
+  var t = $('#sdType').value;
+  var val = $('#sdValue').value.trim();
+  if (sndSupportsLoop(t)) {
+    var lp = sndReadLoopCtrl('#sdLoop', '#sdLoopCount');
+    val = lp > 1 ? JSON.stringify({ loop: true, loopCount: lp }) : '';
+  }
+  var p = { row: SND.edit ? SND.edit.row : 0, type: t, code: $('#sdCode').value.trim(), label: $('#sdLabel').value.trim(),
+            value: val, status: $('#sdStatus').value,
+            allBranches: sndNeedFile(t) && !!($('#sdAllBranches') && $('#sdAllBranches').checked) };
   var f = sndNeedFile(p.type) ? $('#sdFile').files[0] : null;
   busy(this, async function () {
     if (f) { if (f.size > 8 * 1024 * 1024) throw new Error('ไฟล์ใหญ่เกิน 8 MB'); p.file = await sndReadFile(f); }

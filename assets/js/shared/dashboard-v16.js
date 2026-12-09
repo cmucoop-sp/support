@@ -30,7 +30,7 @@
   };
   function icon(key) { return '<svg class="v16-icon" viewBox="0 0 24 24" aria-hidden="true">' + (icons[key] || icons.link) + '</svg>'; }
   var modules = [
-    {key:'index',label:'ภาพรวม',group:'workspace',icon:'home'},
+    {key:'index',label:'หน้าหลัก',group:'workspace',icon:'home'},
     {key:'barcode',label:'บาร์โค้ดสินค้า',group:'products'},
     {key:'stock',label:'สินค้าค้างสต็อก',group:'products'},
     {key:'expiry',label:'วันหมดอายุ',group:'products'},
@@ -38,7 +38,6 @@
     {key:'assets',label:'ทะเบียนสินทรัพย์',group:'products'},
     {key:'sound',label:'เสียงประกาศ',group:'media'},
     {key:'music',label:'เพลงและคิวเพลง',group:'media'},
-    {key:'tv',label:'หน้าจอ TV',group:'media',icon:'tv',publicPage:true},
     {key:'settings',label:'ตั้งค่าระบบ',group:'admin'}
   ];
   var sidebar = document.createElement('aside');
@@ -50,7 +49,7 @@
   var toggle = document.createElement('button'); toggle.type='button'; toggle.className='v16-menu-toggle'; toggle.id='v16MenuToggle'; toggle.innerHTML=icon('menu'); toggle.setAttribute('aria-label','เปิด/ปิดแถบด้านข้าง'); toggle.title='เปิด/ปิดแถบด้านข้าง'; toggle.setAttribute('aria-controls',sidebar.id); toggle.setAttribute('aria-expanded','true');
   document.body.append(toggle);
   var mobile = document.createElement('nav'); mobile.className='v16-mobilebar'; mobile.setAttribute('aria-label','แถบนำทางมือถือ');
-  mobile.innerHTML='<a href="index.html" target="_self"'+(page==='index'?' aria-current="page"':'')+'>'+icon('home')+'ภาพรวม</a><button type="button" id="v16Top"'+(page!=='index'?' aria-current="page"':'')+'>'+icon(page==='index'?'search':page)+(page==='index'?'ค้นหาระบบ':'หน้านี้')+'</button><button type="button" id="v16MobileMenu" aria-controls="v16Sidebar" aria-expanded="false">'+icon('menu')+'เมนูระบบ</button>';
+  mobile.innerHTML='<a href="index.html" target="_self"'+(page==='index'?' aria-current="page"':'')+'>'+icon('home')+'หน้าหลัก</a><button type="button" id="v16Top"'+(page!=='index'?' aria-current="page"':'')+'>'+icon(page==='index'?'search':page)+(page==='index'?'ค้นหาระบบ':'หน้านี้')+'</button><button type="button" id="v16MobileMenu" aria-controls="v16Sidebar" aria-expanded="false">'+icon('menu')+'เมนูระบบ</button>';
   if (!isMediaPage) document.body.append(mobile);
 
   var previousFocus = null;
@@ -236,7 +235,7 @@
   var login=$('#loginPanel,#login');if(login)new MutationObserver(scheduleSession).observe(login,{attributes:true,attributeFilter:['hidden','class']});
   renderNav(); scheduleSession();
   // Existing tabs receive consistent keyboard semantics without replacing their handlers.
-  ['#stNav','#sTabs','.mu-tabs'].forEach(function(selector){
+  ['#sTabs','.mu-tabs'].forEach(function(selector){
     var bar=$(selector);if(!bar)return;bar.setAttribute('role','tablist');bar.setAttribute('aria-label',selector==='#stNav'?'หมวดการตั้งค่า':selector==='#sTabs'?'ประเภทการประกาศ':'คิวเพลงและประวัติ');
     function update(){bar.querySelectorAll('button').forEach(function(b){b.setAttribute('role','tab');b.setAttribute('aria-selected',String(b.classList.contains('on')));b.tabIndex=b.classList.contains('on')?0:-1;var pane=b.dataset.sp?'st-'+b.dataset.sp:b.dataset.st?'s-'+b.dataset.st:'muBody';if(document.getElementById(pane))b.setAttribute('aria-controls',pane);});}
     bar.addEventListener('keydown',function(e){if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();var buttons=Array.from(bar.querySelectorAll('button')),i=buttons.indexOf(document.activeElement),n=e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;buttons[n].click();buttons[n].focus();});
@@ -280,9 +279,9 @@
       e.preventDefault();deferredPrompt=e;
       if(btn)return;
       btn=document.createElement('button');
-      btn.type='button';btn.className='v16-nav-item';btn.id='v16PwaInstallBtn';
-      btn.style.cssText='margin:0 12px 8px;width:calc(100% - 24px);justify-content:center;border:1px solid #e4e4e7;background:#ffffff;color:#18181b;font-weight:600;';
-      btn.textContent='ติดตั้งแอปลงเครื่อง';
+      btn.type='button';btn.className='v16-nav-item v16-pwa-install';btn.id='v16PwaInstallBtn';
+      btn.style.cssText='margin:0 12px 10px;width:calc(100% - 24px);display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 12px;border-radius:10px;border:1px solid #d4c4f7;background:#f7f2ff;color:#5b2fc7;font-weight:600;font-size:13.5px;cursor:pointer;';
+      btn.innerHTML='<svg class="v16-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span>ติดตั้งแอปลงเครื่อง</span>';
       btn.addEventListener('click',async function(){
         if(!deferredPrompt)return;
         deferredPrompt.prompt();
@@ -291,7 +290,7 @@
         if(btn&&btn.parentNode)btn.parentNode.removeChild(btn);
         btn=null;
       });
-      var foot=document.querySelector('.v16-user');
+      var foot=sidebar.querySelector('.v16-profile');
       if(foot&&foot.parentNode)foot.parentNode.insertBefore(btn,foot);
     });
     window.addEventListener('appinstalled',function(){
