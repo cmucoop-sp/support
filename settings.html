@@ -18,12 +18,12 @@
 <script src="assets/js/shared/page-url.js?v=16.2"></script>
 <base target="_top"/>
 <link href="assets/css/shared/fonts.css?v=16.2" rel="stylesheet"/>
-<link rel="stylesheet" href="assets/css/pages/settings.css?v=16.12">
+<link rel="stylesheet" href="assets/css/pages/settings.css?v=17.13">
 <link href="assets/css/shared/a11y.css?v=16.2" rel="stylesheet"/>
 <link href="assets/css/shared/app.css?v=17.3" rel="stylesheet"/>
 <link href="assets/css/pages/tv-designer.css?v=16.2" rel="stylesheet"/>
-<link rel="stylesheet" href="assets/css/shared/dashboard-v16.css?v=17.10">
-<script src="assets/js/shared/dashboard-v16.js?v=17.9" defer></script>
+<link rel="stylesheet" href="assets/css/shared/dashboard-v16.css?v=17.13">
+<script src="assets/js/shared/dashboard-v16.js?v=17.12" defer></script>
 <meta name="theme-color" content="#fafafa">
 </head>
 <body data-dashboard="settings" class="locked " data-nav="settings"><a class="wcag-skip" href="#wcag-main">ข้ามไปยังเนื้อหาหลัก</a>
@@ -37,15 +37,43 @@
 <button class="btn ghost small js-logout">ออกจากระบบ</button>
 </header>
 <div class="pwrap" id="wcag-main" role="main">
-<nav class="cnav" id="stNav">
-<button class="on" data-sp="cards">การ์ดเมนูหลัก</button>
-<button data-sp="users">ผู้ใช้งาน</button>
-<button data-sp="sound">เสียงประกาศ</button>
-<button data-sp="tv">ตั้งค่าหน้าแสดงผล โฆษณา</button>
-<button data-sp="history">ประวัติการใช้งาน</button>
-<button data-sp="backup">สำรอง / ย้ายข้อมูล</button>
+<nav class="st-tile-grid" id="stNav" aria-label="หมวดการตั้งค่าระบบ">
+<button type="button" class="st-tile" data-sp="cards">
+  <span class="st-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></span>
+  <strong>การ์ดเมนูหลัก</strong>
+  <span>จัดลำดับ ซ่อน/แสดง และสร้างการ์ดลิงก์</span>
+</button>
+<button type="button" class="st-tile" data-sp="users">
+  <span class="st-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+  <strong>ผู้ใช้งาน</strong>
+  <span>บัญชีผู้ใช้ สิทธิ์การใช้งาน และลิงก์ QR</span>
+</button>
+<button type="button" class="st-tile" data-sp="sound">
+  <span class="st-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 5-1 8-5v16l-8-5-5-1v-4Zm5 5 2 6h3m6-13a6 6 0 0 1 0 8"/></svg></span>
+  <strong>เสียงประกาศ</strong>
+  <span>ปุ่มเสียง ตารางเวลา วนลูป และความดัง</span>
+</button>
+<button type="button" class="st-tile" data-sp="tv">
+  <span class="st-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg></span>
+  <strong>ตั้งค่าหน้าแสดงผล โฆษณา</strong>
+  <span>ออกแบบหน้าจอ TV แบนเนอร์ และข้อความวิ่ง</span>
+</button>
+<button type="button" class="st-tile" data-sp="history">
+  <span class="st-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+  <strong>ประวัติการใช้งาน</strong>
+  <span>บันทึกการเข้าใช้งานและแก้ไขข้อมูลย้อนหลัง</span>
+</button>
+<button type="button" class="st-tile" data-sp="backup">
+  <span class="st-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
+  <strong>สำรอง / ย้ายข้อมูล</strong>
+  <span>ส่งออกและนำเข้าข้อมูลทั้งระบบ (.json)</span>
+</button>
 </nav>
-<section class="stp" id="st-cards" style="display:grid;gap:16px">
+<div class="st-subhead hidden" id="stSubhead">
+  <button type="button" class="btn ghost small" id="stBackBtn">← กลับไปเมนูตั้งค่าระบบ</button>
+  <h2 id="stSubTitle"></h2>
+</div>
+<section class="stp hidden" id="st-cards" style="display:grid;gap:16px">
 <div class="card">
 <h3>สร้างการ์ดลิงก์ใหม่</h3>
 <div class="muted" style="margin-bottom:8px">การ์ดจะขึ้นที่เมนูหลักของทุกคน เลือกเปิดแท็บเดิมหรือแท็บใหม่ได้ในรายการด้านล่าง · เลือกว่าผู้ใช้คนไหนเห็นได้ที่แท็บ "ผู้ใช้งาน"</div>
@@ -61,7 +89,7 @@
 <div class="muted" style="margin-bottom:8px">เลือกเปิดแท็บเดิมหรือแท็บใหม่แยกแต่ละการ์ด แล้วกดบันทึก · ▲ ▼ เลื่อนลำดับ · แก้ชื่อในช่องบน (ล้างช่อง = ใช้ชื่อเดิม) · การ์ดลิงก์แก้ปลายทางได้และลบได้ · ผู้ใช้ยังเห็นเฉพาะการ์ดที่มีสิทธิ์ตามเดิม</div>
 <p id="cardVisibilityNotice" class="muted" role="status" aria-live="polite" hidden></p>
 <p id="cardTabNotice" class="muted" role="status" aria-live="polite" hidden></p>
-<div id="sortList" style="display:grid;gap:6px"></div>
+<div id="sortList" class="st-card-grid"></div>
 <div class="addbar"><button class="btn" id="sortSave">บันทึก</button></div>
 </div>
 </section>
@@ -311,6 +339,10 @@
 </div>
 <div class="sch-chips" id="schTimeChips"></div>
 </div>
+<div class="st-loop-row">
+<label class="st-loop-chk"><input id="schLoop" type="checkbox"/> วนลูปเสียงประกาศ</label>
+<label class="st-loop-num">จำนวนรอบ <input id="schLoopCount" type="number" min="2" max="10" step="1" value="2" disabled/> รอบ</label>
+</div>
 <div class="date-rule-box">
 <label>วันที่ประกาศ
 <select id="schDateMode">
@@ -345,6 +377,10 @@
 <label>ทุกกี่นาที<input autocomplete="off" id="repInt" inputmode="numeric" min="1" max="720" type="number" value="30"/></label>
 <label>สถานะ<select id="repStatus"><option value="ใช้งาน">เปิดใช้งาน</option><option value="ปิด">ปิด (ไม่เล่น)</option></select></label>
 </div>
+<div class="st-loop-row">
+<label class="st-loop-chk"><input id="repLoop" type="checkbox"/> วนลูปเสียงประกาศ</label>
+<label class="st-loop-num">จำนวนรอบ <input id="repLoopCount" type="number" min="2" max="10" step="1" value="2" disabled/> รอบ</label>
+</div>
 <div class="date-rule-box">
 <label>วันที่ประกาศ
 <select id="repDateMode">
@@ -377,8 +413,12 @@
 <div class="grid">
 <label>รหัส<input autocomplete="off" id="sdCode" type="text"/></label>
 <label>ชื่อที่แสดง<input autocomplete="off" id="sdLabel" type="text"/></label>
-<label>ค่าเพิ่มเติม<input autocomplete="off" id="sdValue" type="text"/></label>
+<label id="sdValueWrap">ค่าเพิ่มเติม<input autocomplete="off" id="sdValue" type="text"/></label>
 <label>สถานะ<select id="sdStatus"><option value="ใช้งาน">ใช้งาน</option><option value="ปิด">ปิด (ซ่อน)</option></select></label>
+</div>
+<div class="st-loop-row hidden" id="sdLoopRow">
+<label class="st-loop-chk"><input id="sdLoop" type="checkbox"/> วนลูปเสียงประกาศ</label>
+<label class="st-loop-num">จำนวนรอบ <input id="sdLoopCount" type="number" min="2" max="10" step="1" value="2" disabled/> รอบ</label>
 </div>
 <div id="sdFileRow">
 <label>ไฟล์เสียง (MP3, WAV, M4A, AAC, OGG ไม่เกิน 8 MB)<input accept="audio/*" id="sdFile" type="file"/></label>
@@ -424,7 +464,7 @@
 </div>
 <div id="toast" role="status"></div>
 <script src="assets/js/pages/user-link-qr.js?v=16.8"></script>
-<script src="assets/js/pages/settings.js?v=17.11"></script>
+<script src="assets/js/pages/settings.js?v=17.12"></script>
 <script src="assets/js/shared/a11y.js?v=16.2"></script>
 </body>
 </html>

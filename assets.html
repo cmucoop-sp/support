@@ -10,14 +10,14 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/images/pwa-icon-192.png"/>
   <link rel="stylesheet" href="assets/css/shared/fonts.css?v=16.2">
-  <link rel="stylesheet" href="assets/css/pages/assets.css?v=16.2">
+  <link rel="stylesheet" href="assets/css/pages/assets.css?v=17.13">
   <script src="assets/vendor/mqtt.min.js"></script>
   <script src="assets/js/shared/realtime-sync.js?v=17.6"></script>
   <script src="assets/js/shared/gas-shim.js?v=17.6"></script>
   <script src="assets/vendor/xlsx.full.min.js"></script>
   <script src="assets/vendor/zxing-library-0.23.0.min.js"></script>
-<link rel="stylesheet" href="assets/css/shared/dashboard-v16.css?v=17.10">
-<script src="assets/js/shared/dashboard-v16.js?v=17.9" defer></script>
+<link rel="stylesheet" href="assets/css/shared/dashboard-v16.css?v=17.13">
+<script src="assets/js/shared/dashboard-v16.js?v=17.12" defer></script>
 <meta name="theme-color" content="#fafafa">
 </head>
 <body data-dashboard="assets">
@@ -91,9 +91,9 @@
         <div class="table-guide"><span>ช่อง "ปกติ" กด 1 ครั้ง = ✓ ติ๊กถูก · กด 2 ครั้ง = ✕ กากบาท · เลื่อนตารางไปทางขวาเพื่อดูข้อมูลครบทุกช่อง →</span><span id="netSummary"></span></div>
         <div class="table-wrap" role="region" aria-label="ตารางรายการสินทรัพย์ เลื่อนแนวนอนได้" tabindex="0">
           <table id="assetTable" aria-labelledby="registerTitle">
-            <colgroup><col class="seq-col"><col class="photo-col"><col class="link-col"><col class="name-col"><col class="code-col"><col class="date-col"><col class="place-col"><col span="4" class="status-col"><col span="7" class="money-col"><col class="note-col"><col class="action-col"></colgroup>
+            <colgroup><col class="seq-col"><col class="photo-col"><col class="name-col"><col class="code-col"><col class="date-col"><col class="place-col"><col span="4" class="status-col"><col span="7" class="money-col"><col class="note-col"><col class="action-col"></colgroup>
             <thead><tr>
-              <th rowspan="2" scope="col" class="seq-head">ลำดับ</th><th rowspan="2" scope="col">รูปภาพ</th><th rowspan="2" scope="col">ลิงก์ภาพ</th><th rowspan="2" scope="col">รายการ</th><th rowspan="2" scope="col">รหัสสินทรัพย์</th><th rowspan="2" scope="col">วันที่รับสินทรัพย์</th><th rowspan="2" scope="col">สถานที่ตั้งสินทรัพย์</th>
+              <th rowspan="2" scope="col" class="seq-head">ลำดับ</th><th rowspan="2" scope="col">รูปภาพ</th><th rowspan="2" scope="col">รายการ</th><th rowspan="2" scope="col">รหัสสินทรัพย์</th><th rowspan="2" scope="col">วันที่รับสินทรัพย์</th><th rowspan="2" scope="col">สถานที่ตั้งสินทรัพย์</th>
               <th colspan="4" scope="colgroup">สถานะ</th><th rowspan="2" scope="col">รวม</th><th rowspan="2" scope="col">อัตรา ร้อยละ</th><th colspan="4" scope="colgroup">ค่าเสื่อมราคาสะสม</th><th rowspan="2" scope="col">ราคาสินทรัพย์ สุทธิ</th><th rowspan="2" scope="col">หมายเหตุ</th><th rowspan="2" scope="col" class="action-head">จัดการ</th>
             </tr><tr><th scope="col">ปกติ</th><th scope="col">ไม่สามารถซ่อมได้</th><th scope="col">ต้องทำการซ่อม</th><th scope="col">ลด ระหว่างปี</th><th scope="col">ยกมา</th><th scope="col">เพิ่ม ระหว่างปี</th><th scope="col">ลด ระหว่างปี</th><th scope="col">ยกไป</th></tr></thead>
             <tbody id="rows"></tbody><tfoot id="totals"></tfoot>
@@ -115,11 +115,13 @@
         <label>วันที่รับสินทรัพย์<input id="received" name="received" type="date" min="1900-01-01" max="2200-12-31"></label>
         <label>สถานที่ตั้งสินทรัพย์<input id="assetLocation" name="location" maxlength="200" list="locationChoices" placeholder="เช่น สำนักงาน ชั้น 2"></label>
         <div class="span-2 image-field-group">
-          <label>ลิงก์ภาพหรืออัปโหลดรูปสินทรัพย์<input id="imageUrl" name="imageUrl" type="url" maxlength="2000" placeholder="https://example.com/asset.jpg"></label>
+          <input id="imageUrl" name="imageUrl" type="hidden">
+          <label>รูปภาพสินทรัพย์ (อัปโหลดเก็บไว้ในระบบ)</label>
           <div class="image-upload-bar">
             <input type="file" id="imageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
             <button type="button" class="button secondary small-btn" id="uploadImageBtn">เลือกรูปภาพจากเครื่อง</button>
-            <span class="helper" id="uploadStatus">วางลิงก์รูปภาพ หรืออัปโหลดไฟล์รูปเพื่อให้ฝังไปกับไฟล์ Excel ได้อัตโนมัติ</span>
+            <button type="button" class="button secondary small-btn" id="clearImageBtn" hidden>ลบรูปภาพ</button>
+            <span class="helper" id="uploadStatus">อัปโหลดไฟล์รูปเพื่อเก็บไว้ในระบบและฝังไปกับไฟล์ Excel ได้อัตโนมัติ</span>
           </div>
         </div>
         <div class="form-preview" id="imagePreview"><span>ตัวอย่างรูปภาพ</span></div>
@@ -236,6 +238,6 @@
   <datalist id="locationChoices"></datalist>
   <div id="stickerPrintArea" aria-hidden="true"></div>
   <div id="toast" role="status" aria-live="polite" hidden></div>
-  <script src="assets/js/pages/assets.js?v=17.6"></script>
+  <script src="assets/js/pages/assets.js?v=17.12"></script>
 </body>
 </html>
