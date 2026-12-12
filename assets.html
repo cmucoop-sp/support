@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/images/pwa-icon-192.png"/>
   <link rel="stylesheet" href="assets/css/shared/fonts.css?v=16.2">
-  <link rel="stylesheet" href="assets/css/pages/assets.css?v=17.13">
+  <link rel="stylesheet" href="assets/css/pages/assets.css?v=17.17">
   <script src="assets/vendor/mqtt.min.js"></script>
   <script src="assets/js/shared/realtime-sync.js?v=17.6"></script>
   <script src="assets/js/shared/gas-shim.js?v=17.6"></script>
@@ -30,37 +30,46 @@
     <section class="panel qr-spotlight" id="qrAssetCard" aria-labelledby="qrAssetHeading" hidden>
       <div class="qr-spotlight-head">
         <div class="qr-spotlight-brand">
-          <img src="assets/images/logo.png" alt="" width="42" height="42">
+          <img src="assets/images/logo.png" alt="" width="40" height="40">
           <div>
-            <p class="eyebrow">ข้อมูลสินทรัพย์จากคิวอาร์โค้ด</p>
+            <p class="eyebrow">ทะเบียนสินทรัพย์ · CMUCOOP</p>
             <h2 id="qrAssetHeading">รายการสินทรัพย์ที่อ้างอิง</h2>
           </div>
         </div>
-        <div class="qr-spotlight-actions">
-          <button type="button" class="button secondary" id="qrAssetStickerBtn" hidden>พิมพ์สติกเกอร์</button>
-          <button type="button" class="button primary" id="qrAssetOpenBtn" hidden>เปิดรายละเอียด / แก้ไข</button>
-          <button type="button" class="button secondary" id="qrAssetClearBtn">แสดงรายการทั้งหมด</button>
+        <div class="qr-spotlight-head-right">
+          <span class="status-pill" id="qrAssetStatus">–</span>
+          <button type="button" class="button secondary small-btn" id="qrAssetClearBtn" hidden>แสดงรายการทั้งหมด</button>
         </div>
       </div>
       <p class="error" id="qrAssetError" role="alert" hidden></p>
       <div class="qr-spotlight-body" id="qrAssetBody" hidden>
         <div class="qr-spotlight-photo" id="qrAssetPhoto"></div>
         <div class="qr-spotlight-info">
+          <div class="qr-title-block">
+            <span class="qr-code-badge" id="qrAssetCode">–</span>
+            <h3 id="qrAssetName">–</h3>
+          </div>
           <div class="qr-meta-grid">
-            <div><span class="muted">รหัสสินทรัพย์</span><strong class="qr-code-badge" id="qrAssetCode">–</strong></div>
-            <div><span class="muted">วันเดือนปีที่รับสินทรัพย์</span><strong id="qrAssetDate">–</strong></div>
-            <div><span class="muted">ลำดับทะเบียน</span><strong id="qrAssetSeq">–</strong></div>
-            <div><span class="muted">สถานะ</span><span class="status-pill" id="qrAssetStatus">–</span></div>
-            <div class="span-2"><span class="muted">ชื่อรายการสินทรัพย์</span><strong id="qrAssetName">–</strong></div>
-            <div class="span-2"><span class="muted">สถานที่ตั้งสินทรัพย์</span><strong id="qrAssetLocation">–</strong></div>
-            <div class="span-2" id="qrAssetNoteWrap"><span class="muted">หมายเหตุ</span><p id="qrAssetNote">–</p></div>
+            <div class="qr-meta-cell"><span class="muted">วันที่รับสินทรัพย์</span><strong id="qrAssetDate">–</strong></div>
+            <div class="qr-meta-cell"><span class="muted">ลำดับทะเบียน</span><strong id="qrAssetSeq">–</strong></div>
+            <div class="qr-meta-cell span-2"><span class="muted">สถานที่ตั้งสินทรัพย์</span><strong id="qrAssetLocation">–</strong></div>
+            <div class="qr-meta-cell span-2" id="qrAssetNoteWrap"><span class="muted">หมายเหตุ</span><p id="qrAssetNote">–</p></div>
+          </div>
+          <div class="qr-spotlight-footer">
+            <button type="button" class="button primary qr-more-btn" id="qrAssetMoreBtn">ดูข้อมูลเพิ่มเติม</button>
+            <p class="qr-login-hint" id="qrLoginHint">เข้าสู่ระบบเจ้าหน้าที่เพื่อดูมูลค่า ค่าเสื่อมราคา และจัดการข้อมูล</p>
+            <div class="qr-staff-actions" id="qrStaffActions" hidden>
+              <button type="button" class="button secondary" id="qrAssetOpenBtn" hidden>แก้ไขข้อมูล</button>
+              <button type="button" class="button secondary" id="qrAssetStickerBtn" hidden>พิมพ์สติกเกอร์</button>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
     <section class="panel login" id="loginPanel">
-      <p class="eyebrow">รายการสินทรัพย์</p><h1>เข้าสู่ระบบ</h1><p class="muted">ใช้บัญชีเดียวกับระบบ CMUCOOP</p>
+      <button type="button" class="text-button qr-back-btn" id="qrBackToCardBtn" hidden>← กลับไปดูข้อมูลสินทรัพย์</button>
+      <p class="eyebrow">รายการสินทรัพย์</p><h1 id="loginHeading">เข้าสู่ระบบ</h1><p class="muted" id="loginSubcopy">ใช้บัญชีเดียวกับระบบ CMUCOOP</p>
       <form id="loginForm">
         <label>ชื่อผู้ใช้<input id="username" autocomplete="username" required></label>
         <label>รหัสผ่าน<input id="password" type="password" autocomplete="current-password" required></label>
@@ -80,16 +89,14 @@
       </section>
       <div class="stats" id="stats" aria-label="จำนวนสินทรัพย์แยกตามสถานะ"></div>
       <section class="panel register-panel">
-        <div class="section-heading"><div><h2>รายการสินทรัพย์ทั้งหมด</h2><p id="resultInfo" class="muted" aria-live="polite">กำลังโหลดข้อมูล…</p></div><button class="button secondary" type="button" id="refresh">รีเฟรช</button></div>
+        <div class="section-heading"><div><h2>รายการสินทรัพย์ทั้งหมด</h2><p id="resultInfo" class="muted" aria-live="polite">กำลังโหลดข้อมูล…</p></div><div class="section-heading-actions"><div class="view-switcher" role="group" aria-label="รูปแบบการแสดงผล"><button type="button" class="view-switch-btn" id="viewGridBtn" data-view="grid" aria-pressed="true" title="แสดงแบบบล็อก" aria-label="แสดงแบบบล็อก"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.2"/><rect x="11" y="3" width="6" height="6" rx="1.2"/><rect x="3" y="11" width="6" height="6" rx="1.2"/><rect x="11" y="11" width="6" height="6" rx="1.2"/></svg></button><button type="button" class="view-switch-btn" id="viewTableBtn" data-view="table" aria-pressed="false" title="แสดงแบบตาราง" aria-label="แสดงแบบตาราง"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3.5" width="14" height="13" rx="1.5"/><line x1="3" y1="8" x2="17" y2="8"/><line x1="3" y1="12.5" x2="17" y2="12.5"/><line x1="8" y1="8" x2="8" y2="16.5"/></svg></button></div><button class="button secondary" type="button" id="refresh">รีเฟรช</button></div></div>
         <div class="filters">
           <label class="search">ค้นหารายการ<input id="search" type="search" placeholder="ชื่อรายการ รหัสสินทรัพย์ สถานที่ หรือหมายเหตุ"></label>
-          <label>สถานที่ตั้งสินทรัพย์<select id="locationFilter"><option value="">ทุกสถานที่</option></select></label>
-          <label>สถานะ<select id="statusFilter"><option value="">ทุกสถานะ</option><option value="normal">ปกติ</option><option value="irreparable">ไม่สามารถซ่อมได้</option><option value="repair">ต้องทำการซ่อม</option><option value="reduced">ลด ระหว่างปี</option></select></label>
           <button class="button secondary" id="clearFilters" type="button">ล้างตัวกรอง</button>
         </div>
         <p class="error load-error" id="loadError" role="alert" hidden></p>
-        <div class="table-guide"><span>ช่อง "ปกติ" กด 1 ครั้ง = ✓ ติ๊กถูก · กด 2 ครั้ง = ✕ กากบาท · เลื่อนตารางไปทางขวาเพื่อดูข้อมูลครบทุกช่อง →</span><span id="netSummary"></span></div>
-        <div class="table-wrap" role="region" aria-label="ตารางรายการสินทรัพย์ เลื่อนแนวนอนได้" tabindex="0">
+        <div class="table-guide"><span id="tableGuideHint">ช่อง "ปกติ" กด 1 ครั้ง = ✓ ติ๊กถูก · กด 2 ครั้ง = ✕ กากบาท · เลื่อนตารางไปทางขวาเพื่อดูข้อมูลครบทุกช่อง →</span><span id="netSummary"></span></div>
+        <div class="table-wrap" id="assetTableWrap" role="region" aria-label="ตารางรายการสินทรัพย์ เลื่อนแนวนอนได้" tabindex="0">
           <table id="assetTable" aria-labelledby="registerTitle">
             <colgroup><col class="seq-col"><col class="photo-col"><col class="name-col"><col class="code-col"><col class="date-col"><col class="place-col"><col span="4" class="status-col"><col span="7" class="money-col"><col class="note-col"><col class="action-col"></colgroup>
             <thead><tr>
@@ -99,7 +106,11 @@
             <tbody id="rows"></tbody><tfoot id="totals"></tfoot>
           </table>
         </div>
-        <div class="pagination"><label>แสดง<select id="pageSize"><option value="30">30 รายการ</option><option value="50">50 รายการ</option><option value="100">100 รายการ</option></select></label><span id="pageInfo"></span><button class="button secondary" type="button" id="prev">ก่อนหน้า</button><button class="button secondary" type="button" id="next">ถัดไป</button></div>
+        <div id="assetGridWrap" class="asset-grid-wrap" hidden>
+          <div id="assetGrid" class="asset-grid"></div>
+          <div id="assetGridTotals" class="asset-grid-totals"></div>
+        </div>
+        <div class="pagination"><label>แสดง<select id="pageSize"><option value="30">30 รายการ</option><option value="50">50 รายการ</option><option value="100">100 รายการ</option><option value="all">แสดงทั้งหมด</option></select></label><span id="pageInfo"></span><button class="button secondary" type="button" id="prev">ก่อนหน้า</button><button class="button secondary" type="button" id="next">ถัดไป</button></div>
       </section>
       <p class="footnote" id="updated"></p>
     </div>
@@ -234,10 +245,19 @@
   </dialog>
 
   <dialog id="titleDialog" aria-labelledby="titleHeading"><div class="dialog-heading"><h2 id="titleHeading">แก้ไขชื่อตารางหลัก</h2><button class="close-button" type="button" data-close="titleDialog" aria-label="ปิด">×</button></div><form id="titleForm"><label>ชื่อตาราง<input id="titleInput" required maxlength="200"></label><p class="error" id="titleError" role="alert"></p><div class="dialog-actions"><button type="button" class="button secondary" data-close="titleDialog">ยกเลิก</button><button class="button primary" id="saveTitle">บันทึกชื่อ</button></div></form></dialog>
-  <dialog id="imageDialog" aria-labelledby="imageHeading"><div class="dialog-heading"><h2 id="imageHeading">รูปภาพสินทรัพย์</h2><button class="close-button" type="button" data-close="imageDialog" aria-label="ปิดรูปภาพ">×</button></div><div id="largeImage"></div></dialog>
+  <dialog id="assetDetailDialog" class="asset-detail-dialog" aria-labelledby="detailHeading">
+  <div class="dialog-head"><div><p class="eyebrow">รายละเอียดสินทรัพย์</p><h2 id="detailHeading">ข้อมูลสินทรัพย์</h2></div><button type="button" class="icon-button" data-close="assetDetailDialog" aria-label="ปิดหน้าต่างรายละเอียด">×</button></div>
+  <div id="assetDetailBody" class="asset-detail-body"></div>
+  <div class="dialog-actions">
+    <button type="button" class="button secondary" id="detailStickerBtn">พิมพ์สติกเกอร์</button>
+    <button type="button" class="button primary" id="detailEditBtn" hidden>แก้ไขข้อมูล</button>
+    <button type="button" class="button secondary" data-close="assetDetailDialog">ปิด</button>
+  </div>
+</dialog>
+<dialog id="imageDialog" aria-labelledby="imageHeading"><div class="dialog-heading"><h2 id="imageHeading">รูปภาพสินทรัพย์</h2><button class="close-button" type="button" data-close="imageDialog" aria-label="ปิดรูปภาพ">×</button></div><div id="largeImage"></div></dialog>
   <datalist id="locationChoices"></datalist>
   <div id="stickerPrintArea" aria-hidden="true"></div>
   <div id="toast" role="status" aria-live="polite" hidden></div>
-  <script src="assets/js/pages/assets.js?v=17.12"></script>
+  <script src="assets/js/pages/assets.js?v=17.21"></script>
 </body>
 </html>

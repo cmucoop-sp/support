@@ -7,7 +7,7 @@
 <link href="assets/images/logo.png" rel="icon" type="image/png"/>
 <link rel="manifest" href="manifest-receiver.webmanifest"/>
 <link rel="apple-touch-icon" href="assets/images/pwa-icon-192.png"/>
-<script src="assets/js/shared/media-branch.js?v=17.4"></script>
+<script src="assets/js/shared/media-branch.js?v=17.5"></script>
 <script src="assets/vendor/mqtt.min.js"></script>
 <script src="assets/js/shared/realtime-sync.js?v=17.6"></script>
 <script src="assets/js/shared/gas-shim.js?v=17.6"></script>
@@ -17,10 +17,10 @@
 <meta name="theme-color" content="#fafafa">
 <title>ระบบรับสัญญาณเสียงประกาศ</title>
 <link href="assets/css/shared/fonts.css?v=16.2" rel="stylesheet"/>
-<link rel="stylesheet" href="assets/css/pages/receiver.css?v=16.2">
+<link rel="stylesheet" href="assets/css/pages/receiver.css?v=17.14">
 <link href="assets/css/shared/a11y.css?v=16.2" rel="stylesheet"/>
 
-<link rel="stylesheet" href="assets/css/shared/dashboard-v16.css?v=17.13">
+<link rel="stylesheet" href="assets/css/shared/dashboard-v16.css?v=17.15">
 <script src="assets/js/shared/dashboard-v16.js?v=17.12" defer></script>
 <link rel="stylesheet" href="assets/css/shared/back-navigation.css?v=16.9">
 <script src="assets/js/shared/back-navigation.js?v=16.9" defer></script>
@@ -30,13 +30,14 @@
 <main class="center" id="wcag-main" role="main"><div>
 <div aria-atomic="true" aria-label="สถานะระบบรับสัญญาณ: ปิด (OFF)" aria-live="polite" class="state off" id="state" role="status"><span id="stateText">OFF</span></div>
 <div aria-live="polite" class="loadinfo" id="loadInfo" role="status">กำลังเริ่มระบบ…</div>
+<div class="recv-controls"><button type="button" class="recv-pill" id="notifyToggleBtn"><span class="recv-dot"></span><span id="notifyToggleText">เปิดแจ้งเตือนเสียงประกาศ</span></button><button type="button" class="recv-pill is-warn" id="keepAliveBtn"><span class="recv-dot"></span><span id="keepAliveText">แตะเพื่อเปิดโหมดกันตัดเมื่อพับจอ</span></button></div>
 <div aria-label="เครื่องเล่นเพลง" class="musicbox hidden" id="musicBox" role="region">
 <div class="mtitle" id="musicTitle"></div>
 <div class="mwrap" id="musicWrap"><div id="ytPlayer"></div></div>
 <div aria-live="polite" class="msub" id="musicSub"></div>
 </div>
 </div></main>
-<script src="assets/js/pages/receiver.js?v=17.12"></script>
+<script src="assets/js/pages/receiver.js?v=17.14"></script>
 <script src="assets/js/shared/a11y.js?v=16.2"></script>
 </body>
 </html>
