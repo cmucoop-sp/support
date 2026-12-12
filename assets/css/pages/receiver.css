@@ -26,3 +26,13 @@
 .sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important}
 .skip-link{position:fixed;left:12px;top:-80px;z-index:2000;background:#2a1f47;color:#fff;padding:10px 18px;border-radius:8px;font-weight:700;text-decoration:none;border:2px solid #fff;box-shadow:0 4px 16px rgba(0,0,0,.35)}
 .skip-link:focus,.skip-link:focus-visible{top:12px;outline:3px solid #5b2fc7;outline-offset:2px}
+
+/* Receiver notification & background keep-alive controls */
+.recv-controls{margin-top:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px}
+.recv-pill{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;border:1px solid #d4d4d8;background:#ffffff;color:#18181b;font:500 13px/1.2 'Sarabun','Noto Sans Thai',Tahoma,sans-serif;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.recv-pill:hover{background:#f4f4f5}
+.recv-pill.is-on{background:#ecfdf5;border-color:#bbf7d0;color:#15803d}
+.recv-pill.is-warn{background:#fffbeb;border-color:#fde68a;color:#b45309}
+.recv-dot{width:8px;height:8px;border-radius:50%;background:#a1a1aa;flex:none}
+.recv-pill.is-on .recv-dot{background:#16a34a}
+.recv-pill.is-warn .recv-dot{background:#d97706}

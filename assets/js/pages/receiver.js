@@ -43,12 +43,171 @@ function showLoad() {
   if (lastCheck) t += ' · ตรวจอัพเดตล่าสุด ' + pad(lastCheck.getHours()) + ':' + pad(lastCheck.getMinutes());
   $('#loadInfo').textContent = t;
 }
+/* ---------- ระบบกันพับจอตัด (Silent Audio Keep-Alive + MediaSession + WakeLock + Notification) ---------- */
+var keepAliveAudio = null, keepAliveActive = false, wakeLockSentinel = null;
+var NOTIFY_KEY = 'cmucoop_recv_notify_' + RECV_BRANCH;
+var notifyEnabled = false;
+try { notifyEnabled = localStorage.getItem(NOTIFY_KEY) !== '0'; } catch (_) { notifyEnabled = true; }
+
+function buildSilentWavUrl() {
+  var sampleRate = 8000, numSamples = 8000;
+  var buf = new ArrayBuffer(44 + numSamples * 2);
+  var view = new DataView(buf);
+  function ws(o, s) { for (var i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); }
+  ws(0, 'RIFF'); view.setUint32(4, 36 + numSamples * 2, true); ws(8, 'WAVE');
+  ws(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  ws(36, 'data'); view.setUint32(40, numSamples * 2, true);
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+
+function updateKeepAliveUi() {
+  var btn = $('#keepAliveBtn'), txt = $('#keepAliveText');
+  if (!btn || !txt) return;
+  btn.classList.toggle('is-on', keepAliveActive);
+  btn.classList.toggle('is-warn', !keepAliveActive);
+  txt.textContent = keepAliveActive ? 'ทำงานต่อเนื่อง: เปิดอยู่ (กันพับจอตัด)' : 'แตะเพื่อเปิดโหมดกันตัดเมื่อพับจอ';
+}
+
+function startSilentKeepAlive() {
+  if (keepAliveActive && keepAliveAudio && !keepAliveAudio.paused) return;
+  try {
+    if (!keepAliveAudio) {
+      keepAliveAudio = new Audio(buildSilentWavUrl());
+      keepAliveAudio.loop = true;
+      keepAliveAudio.volume = 0.001;
+      keepAliveAudio.setAttribute('playsinline', '');
+      keepAliveAudio.addEventListener('pause', function () {
+        if (keepAliveActive) {
+          keepAliveAudio.play().catch(function () { keepAliveActive = false; updateKeepAliveUi(); });
+        }
+      });
+    }
+    var p = keepAliveAudio.play();
+    if (p && p.then) {
+      p.then(function () {
+        keepAliveActive = true;
+        audioUnlocked = true;
+        updateKeepAliveUi();
+        if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') {
+          try {
+            navigator.mediaSession.metadata = new MediaMetadata({
+              title: 'ระบบรับสัญญาณเสียงประกาศ',
+              artist: 'CMUCOOP (' + (RECV_BRANCH === 's1' ? 'S1' : 'Center') + ')',
+              artwork: [{ src: 'assets/images/logo.png', sizes: '192x192', type: 'image/png' }]
+            });
+            navigator.mediaSession.playbackState = 'playing';
+          } catch (_) {}
+        }
+      }).catch(function () {
+        keepAliveActive = false;
+        updateKeepAliveUi();
+      });
+    }
+  } catch (_) {}
+}
+
+function requestWakeLock() {
+  if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  navigator.wakeLock.request('screen').then(function (s) {
+    wakeLockSentinel = s;
+    s.addEventListener('release', function () { wakeLockSentinel = null; });
+  }).catch(function () {});
+}
+
+function updateNotifyUi() {
+  var btn = $('#notifyToggleBtn'), txt = $('#notifyToggleText');
+  if (!btn || !txt) return;
+  if (typeof Notification === 'undefined') {
+    btn.classList.remove('is-on', 'is-warn');
+    txt.textContent = 'เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน';
+    btn.disabled = true;
+    return;
+  }
+  var perm = Notification.permission;
+  if (perm === 'denied') {
+    btn.classList.remove('is-on');
+    btn.classList.add('is-warn');
+    txt.textContent = 'การแจ้งเตือนถูกบล็อก (เปิดในตั้งค่าเว็บ)';
+  } else if (perm === 'granted' && notifyEnabled) {
+    btn.classList.add('is-on');
+    btn.classList.remove('is-warn');
+    txt.textContent = 'แจ้งเตือนเสียงประกาศ: เปิดอยู่';
+  } else {
+    btn.classList.remove('is-on', 'is-warn');
+    txt.textContent = 'เปิดแจ้งเตือนเสียงประกาศ';
+  }
+}
+
+function showAnnouncementNotification(title, body) {
+  if (!notifyEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  var br = RECV_BRANCH === 's1' ? 'S1' : 'Center';
+  var fullTitle = 'เสียงประกาศ CMUCOOP (' + br + ')';
+  var fullBody = body ? (title ? title + ' · ' + body : body) : (title || 'กำลังเล่นเสียงประกาศ');
+  var opts = {
+    body: fullBody,
+    icon: 'assets/images/logo.png',
+    badge: 'assets/images/logo.png',
+    tag: 'cmucoop-ann-' + RECV_BRANCH,
+    renotify: true,
+    silent: true
+  };
+  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+    navigator.serviceWorker.ready.then(function (reg) {
+      if (reg && reg.showNotification) return reg.showNotification(fullTitle, opts);
+      new Notification(fullTitle, opts);
+    }).catch(function () {
+      try { new Notification(fullTitle, opts); } catch (_) {}
+    });
+  } else {
+    try {
+      var n = new Notification(fullTitle, opts);
+      n.onclick = function () { try { window.focus(); } catch (_) {} n.close(); };
+      setTimeout(function () { try { n.close(); } catch (_) {} }, 12000);
+    } catch (_) {}
+  }
+}
+
 function enableAudioContext() {
+  startSilentKeepAlive();
+  requestWakeLock();
   if (audioUnlocked) return;
   audioUnlocked = true;
-  var a = new Audio(); a.volume = 0.01; a.play().catch(function () {});
 }
 ['click', 'keydown', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, enableAudioContext); });
+if ($('#keepAliveBtn')) {
+  $('#keepAliveBtn').addEventListener('click', function () {
+    startSilentKeepAlive();
+    requestWakeLock();
+  });
+}
+if ($('#notifyToggleBtn')) {
+  $('#notifyToggleBtn').addEventListener('click', function () {
+    startSilentKeepAlive();
+    if (typeof Notification === 'undefined') return;
+    if (Notification.permission === 'granted') {
+      notifyEnabled = !notifyEnabled;
+      try { localStorage.setItem(NOTIFY_KEY, notifyEnabled ? '1' : '0'); } catch (_) {}
+      updateNotifyUi();
+      if (notifyEnabled) showAnnouncementNotification('เปิดการแจ้งเตือนแล้ว', 'ระบบจะแจ้งเตือนทุกครั้งที่มีเสียงประกาศ');
+    } else if (Notification.permission !== 'denied') {
+      Notification.requestPermission().then(function (perm) {
+        if (perm === 'granted') {
+          notifyEnabled = true;
+          try { localStorage.setItem(NOTIFY_KEY, '1'); } catch (_) {}
+          showAnnouncementNotification('เปิดการแจ้งเตือนแล้ว', 'ระบบจะแจ้งเตือนทุกครั้งที่มีเสียงประกาศ');
+        }
+        updateNotifyUi();
+      }).catch(function () { updateNotifyUi(); });
+    } else {
+      updateNotifyUi();
+    }
+  });
+}
+updateNotifyUi();
+updateKeepAliveUi();
+startSilentKeepAlive();
+requestWakeLock();
 render();
 
 /* ---------- โหลดไฟล์เสียงจาก Google Drive (ผ่านสคริปต์) แล้วเก็บไว้ในหน่วยความจำ ---------- */
@@ -308,6 +467,7 @@ async function runAnnouncement(type, body) {
 }
 function triggerAnnouncement(mainId, withIntroOutro, label, repeatCount, intervalMinutes) {
   var loops = Math.max(1, parseInt(repeatCount) || 1), delaySec = (parseInt(intervalMinutes) || 0) * 60;
+  showAnnouncementNotification(label || 'เสียงประกาศ', loops > 1 ? 'เล่นซ้ำ ' + loops + ' รอบ' : 'กำลังเล่นเสียงประกาศ');
   return runAnnouncement('file', async function () {
     if (withIntroOutro) { setStatus('file', 'playing'); await playId(CFGD.intro); }
     for (var i = 1; i <= loops; i++) {
@@ -319,6 +479,7 @@ function triggerAnnouncement(mainId, withIntroOutro, label, repeatCount, interva
   });
 }
 function triggerCashierNotice(cashier, noticeType) {
+  showAnnouncementNotification('แจ้งงดรับชำระชั่วคราว', String(cashier || '') + ' · ' + String(noticeType || ''));
   return runAnnouncement('file', async function () {
     setStatus('file', 'playing');
     await playId(CFGD.intro);
@@ -328,6 +489,7 @@ function triggerCashierNotice(cashier, noticeType) {
   });
 }
 function triggerStaffCall(payload) {
+  showAnnouncementNotification('เรียกพนักงาน', 'รหัส ' + String(payload && payload.empCode || '') + (payload && payload.empName ? ' (' + payload.empName + ')' : '') + (payload && payload.location ? ' → ' + payload.location : ''));
   return runAnnouncement('speech', async function () {
     var emp = idOf('staff', String(payload.empCode)), loc = idOf('locations', String(payload.location));
     setStatus('speech', 'playing');
@@ -390,10 +552,48 @@ function checkInternalSchedule() {
   try { google.script.run.withFailureHandler(function () {}).soundScheduleLog(cur, key, logKind + (loops > 1 ? ' · วน ' + loops + ' รอบ' : ''), isPlayingBusy); } catch (e) {}
   triggerAnnouncement(it.id, true, it.label, loops, 0);
 }
-setInterval(checkInternalSchedule, 1000);
+/* ใช้ Web Worker จับเวลาทุก 1 วินาที เพื่อไม่ให้เบราว์เซอร์ลดความถี่ตอนพับหน้าจอ */
+(function startBgTicker() {
+  var started = false;
+  try {
+    var wCode = 'setInterval(function(){postMessage(1);},1000);';
+    var w = new Worker(URL.createObjectURL(new Blob([wCode], { type: 'application/javascript' })));
+    var tickCount = 0;
+    w.onmessage = function () {
+      checkInternalSchedule();
+      tickCount++;
+      if (tickCount % 15 === 0 && typeof client !== 'undefined' && client && !client.connected) {
+        try { client.reconnect(); } catch (_) {}
+      }
+    };
+    started = true;
+  } catch (_) {}
+  if (!started) setInterval(checkInternalSchedule, 1000);
+})();
+
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'visible') {
+    requestWakeLock();
+    if (keepAliveActive) startSilentKeepAlive();
+  }
+  if (typeof client !== 'undefined' && client && !client.connected) {
+    try { client.reconnect(); } catch (_) {}
+  }
+});
+window.addEventListener('online', function () {
+  if (typeof client !== 'undefined' && client && !client.connected) {
+    try { client.reconnect(); } catch (_) {}
+  }
+  loadCfg(false);
+});
 
 /* ---------- รับสัญญาณ MQTT ---------- */
-var client = mqtt.connect('wss://broker.hivemq.com:8884/mqtt');
+var client = mqtt.connect('wss://broker.hivemq.com:8884/mqtt', {
+  keepalive: 25,
+  reconnectPeriod: 2000,
+  connectTimeout: 10000,
+  clean: true
+});
 client.on('connect', function () {
   st.mqtt = true; st.mqttErr = false; render();
   client.subscribe(topicFile); client.subscribe(topicSpeech); client.subscribe(topicMusic);

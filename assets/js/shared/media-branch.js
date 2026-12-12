@@ -13,7 +13,7 @@
     return String(v == null ? '' : v).trim().toLowerCase() === 's1' ? 's1' : 'center';
   }
   function label(v) {
-    return norm(v) === 's1' ? 'S1' : 'Center';
+    return norm(v === undefined ? get() : v) === 's1' ? 'S1' : 'Center';
   }
   function fromUrl() {
     try {

@@ -92,7 +92,7 @@ var _sndTopicsInit = window.CMUCOOP_BRANCH ? window.CMUCOOP_BRANCH.topics() : {
 };
 var SND = { cfg: null, client: null, hist: [], all: [], edit: null,
             TF: _sndTopicsInit.file, TS: _sndTopicsInit.speech };
-function sndBranchLabel() { return window.CMUCOOP_BRANCH ? window.CMUCOOP_BRANCH.label() : 'Center'; }
+function sndBranchLabel() { return window.CMUCOOP_BRANCH ? window.CMUCOOP_BRANCH.label(window.CMUCOOP_BRANCH.get()) : 'Center'; }
 function sndSyncBranchTopics() {
   if (!window.CMUCOOP_BRANCH) return;
   var t = window.CMUCOOP_BRANCH.topics();
@@ -165,7 +165,11 @@ async function sndReloadBranch() {
   } catch (e) { if (token === S.token) toast(e.message, true); }
 }
 if (window.CMUCOOP_BRANCH) {
-  window.CMUCOOP_BRANCH.renderSwitcher($('#soundBranchBar'), function () { sndReloadBranch(); });
+  window.CMUCOOP_BRANCH.renderSwitcher($('#soundBranchBar'), function () {
+    sndSyncBranchTopics();
+    if (SND.client) sndStatus(SND.client.connected ? 'ออนไลน์ พร้อมส่งสัญญาณ (' + sndBranchLabel() + ')' : 'กำลังเชื่อมต่อระบบส่งสัญญาณ…', SND.client.connected);
+    sndReloadBranch();
+  });
 }
 async function openSound() {
   if (!hasPerm('sound')) return;

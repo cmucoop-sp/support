@@ -778,8 +778,8 @@ body[data-dashboard] .text-button { text-decoration: none !important; }
     background: var(--v16-lilac);
     border-color: var(--v16-accent-border);
   }
-  body[data-dashboard] .stock-top-grid { display: block; }
-  body[data-dashboard] .stock-top-left { display: grid; gap: 16px; }
+  body[data-dashboard] .stock-top-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; width: 100%; }
+  body[data-dashboard] .stock-top-left { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; width: 100%; min-width: 0; }
   .v16-notes {
     border: 1px solid var(--v16-border);
     border-radius: var(--v16-r-card);
@@ -914,8 +914,15 @@ body[data-dashboard] .text-button { text-decoration: none !important; }
     box-shadow: none;
     border-radius: 0;
     padding: 16px 24px;
+    min-height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
     border-bottom: 1px solid var(--v16-border);
   }
+  body[data-dashboard=receiver].v16-authenticated .appbar { padding-left: 68px; }
+  body[data-dashboard=receiver].has-app-back .appbar { padding-left: 112px; }
   body[data-dashboard=receiver] .appbar h1 { font-size: 18px; font-weight: 500; }
   body[data-dashboard=receiver] .state {
     border-radius: var(--v16-r-panel);

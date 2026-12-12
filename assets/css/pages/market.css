@@ -201,3 +201,15 @@ html,body{background:var(--bg);color:var(--ink)}
 input[type=text],input[type=search],input[type=password],input[type=date],input[type=number],select{border-radius:8px;border:1px solid var(--line-strong);background:#fff;color:var(--ink)}
 table.mt,table.sum-tb,.kpis{font-variant-numeric:tabular-nums}
 .dlg{border-radius:16px;border:1px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.14)}
+
+/* Align branch selector, upload, and download buttons on a single even row */
+body[data-dashboard=market] .workspace-intro{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;width:100%}
+body[data-dashboard=market] .workspace-top-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-left:auto}
+body[data-dashboard=market] .workspace-branch{display:inline-flex!important;flex-direction:row!important;align-items:center!important;gap:8px;min-width:0!important;margin:0;font-size:13px;font-weight:500;color:var(--steel);white-space:nowrap}
+body[data-dashboard=market] .workspace-branch select#brSel{height:36px!important;min-height:36px!important;padding:0 12px!important;line-height:34px;box-sizing:border-box;width:auto!important;min-width:155px;max-width:220px;margin:0}
+body[data-dashboard=market] .workspace-top-actions .btn{height:36px!important;min-height:36px!important;padding:0 14px!important;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;margin:0}
+@media (max-width:640px){
+  body[data-dashboard=market] .workspace-top-actions{width:100%;justify-content:flex-start}
+  body[data-dashboard=market] .workspace-branch{width:100%}
+  body[data-dashboard=market] .workspace-branch select#brSel{flex:1;max-width:none!important}
+}

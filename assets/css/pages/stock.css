@@ -314,3 +314,11 @@ table,th,td,.kpi,.kpis{font-variant-numeric:tabular-nums}
 .stock-info-details>summary{padding:4px 0;font-weight:500;color:var(--ink)}
 .stock-info-chev{border-radius:6px;background:var(--raised);color:var(--steel);transition:transform 180ms var(--ease)}
 .dlg{border-radius:16px;border:1px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.14)}
+
+/* Full-width stock header with upload/download aligned to the right empty space */
+body[data-dashboard=stock] .stock-top-grid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:14px;width:100%;min-width:0}
+body[data-dashboard=stock] .stock-top-left{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:14px;width:100%;min-width:0}
+body[data-dashboard=stock] .stock-top-left>.workspace-intro{display:flex!important;align-items:center;justify-content:space-between;gap:16px;width:100%;flex-wrap:wrap}
+body[data-dashboard=stock] .stock-top-left>.workspace-intro>.workspace-top-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto;flex-wrap:wrap}
+body[data-dashboard=stock] .stock-top-left>.workspace-context,
+body[data-dashboard=stock] .stock-top-left>.stock-ver-card{width:100%;min-width:0}

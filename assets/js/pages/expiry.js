@@ -89,7 +89,7 @@
     $('#workspace').hidden = true; $('#loginPanel').hidden = false; $('#logout').hidden = true; $('#me').textContent = '';
     $('#productResults').innerHTML = ''; $('#branch').innerHTML = '<option value="">เลือกสาขา</option>'; $('#productSearch').value = '';
     $('#rows').innerHTML = ''; $('#stats').innerHTML = ''; $('#historyContent').innerHTML = ''; $('#lotForm').reset(); $('#password').value = '';
-    $('#lotDialog').close(); $('#inspectDialog').close(); $('#historyDialog').close(); $('#loginError').textContent = message;
+    $('#lotDialog').close(); $('#inspectDialog').close(); $('#analyticsDialog').close(); $('#historyDialog').close(); $('#loginError').textContent = message;
   }
   async function startApp() {
     const me = await call('whoami');
@@ -443,6 +443,261 @@
     }
   }
   $('#inspectBtn').addEventListener('click', openInspect);
+
+  /* ==================== วิเคราะห์ข้อมูลสินค้าหมดอายุ (KPI + รายเดือน + ส่งออก/พิมพ์) ==================== */
+  let analyticsSeq = 0, analyticsRows = [], analyticsLoadedAt = 0;
+  const thShortMonths = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+
+  function bangkokTodayIso() {
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const m = Object.fromEntries(parts.map(p => [p.type, p.value]));
+    return m.year + '-' + m.month + '-' + m.day;
+  }
+
+  function formatMonthLabel(ym) {
+    const [y, mo] = ym.split('-').map(Number);
+    return thShortMonths[mo - 1] + ' ' + String((y + 543) % 100).padStart(2, '0');
+  }
+
+  function populateAnalyticsBranches() {
+    const sel = $('#analyticsBranch');
+    if (!sel) return;
+    const prev = sel.value;
+    const branches = [...new Set([
+      ...((data && data.branches) || []),
+      ...((catalog && catalog.branches) || []),
+      ...analyticsRows.map(r => r.branch).filter(Boolean)
+    ])].sort();
+    sel.innerHTML = '<option value="">ทุกสาขา</option>' + branches.map(b => '<option value="' + esc(b) + '">' + esc(b) + '</option>').join('');
+    if (prev && branches.includes(prev)) sel.value = prev;
+  }
+
+  async function loadAnalyticsData(force = false) {
+    if (!token || !user) return;
+    const seq = ++analyticsSeq;
+    const statusEl = $('#analyticsStatus');
+    const refreshBtn = $('#analyticsRefreshBtn');
+    if (refreshBtn) refreshBtn.disabled = true;
+    if (statusEl) statusEl.textContent = 'กำลังโหลดข้อมูลทั้งหมดเพื่อวิเคราะห์…';
+    try {
+      const all = [];
+      let p = 1, totalPages = 1;
+      while (p <= totalPages && p <= 40) {
+        const res = await call('expiryList', { page: p, bucket: 'all', q: '', branch: '', state: 'all', sort: 'expires_asc' });
+        if (seq !== analyticsSeq) return;
+        const rows = Array.isArray(res.rows) ? res.rows : [];
+        all.push(...rows);
+        const ps = res.pageSize || 50;
+        totalPages = Math.max(1, Math.ceil((res.total || rows.length) / ps));
+        if (rows.length === 0) break;
+        p++;
+      }
+      analyticsRows = all;
+      analyticsLoadedAt = Date.now();
+      populateAnalyticsBranches();
+      renderAnalytics();
+    } catch (e) {
+      if (seq === analyticsSeq && statusEl) statusEl.textContent = 'โหลดข้อมูลวิเคราะห์ไม่สำเร็จ: ' + e.message;
+    } finally {
+      if (seq === analyticsSeq && refreshBtn) refreshBtn.disabled = false;
+    }
+  }
+
+  function computeAnalytics() {
+    const branch = $('#analyticsBranch') ? $('#analyticsBranch').value : '';
+    const state = $('#analyticsState') ? $('#analyticsState').value : 'all';
+    const monthsCount = Number($('#analyticsMonths') ? $('#analyticsMonths').value : 12) || 12;
+
+    const branchRows = analyticsRows.filter(r => !branch || r.branch === branch);
+    const filtered = branchRows.filter(r => {
+      if (state === 'open') return r.status !== 'closed';
+      if (state === 'closed') return r.status === 'closed';
+      return true;
+    });
+
+    const openTotal = branchRows.filter(r => r.status !== 'closed').length;
+    const closedTotal = branchRows.filter(r => r.status === 'closed').length;
+    const branchTotal = branchRows.length;
+    const checkRate = branchTotal > 0 ? (closedTotal / branchTotal) * 100 : 0;
+
+    const expiredCount = filtered.filter(r => r.days < 0).length;
+    const within30Count = filtered.filter(r => r.days >= 0 && r.days <= 30).length;
+    const urgent30Count = expiredCount + within30Count;
+
+    let qtySum = 0, qtyItems = 0;
+    for (const r of filtered) {
+      if (r.quantity !== null && r.quantity !== undefined && !Number.isNaN(Number(r.quantity))) {
+        qtySum += Number(r.quantity);
+        qtyItems++;
+      }
+    }
+
+    const today = bangkokTodayIso();
+    const [ty, tm] = today.split('-').map(Number);
+    const monthKeys = [];
+    for (let i = 0; i < monthsCount; i++) {
+      const d = new Date(Date.UTC(ty, tm - 1 + i, 1));
+      monthKeys.push(d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'));
+    }
+    const firstYm = monthKeys[0];
+    const lastYm = monthKeys[monthKeys.length - 1];
+
+    const overdue = { key: 'overdue', label: 'หมดอายุแล้ว', total: 0, open: 0, closed: 0, qty: 0 };
+    const monthMap = new Map(monthKeys.map(k => [k, { key: k, label: formatMonthLabel(k), total: 0, open: 0, closed: 0, qty: 0 }]));
+    const beyond = { key: 'beyond', label: 'เกิน ' + monthsCount + ' เดือน', total: 0, open: 0, closed: 0, qty: 0 };
+
+    for (const r of filtered) {
+      const ym = String(r.expires || '').slice(0, 7);
+      const q = (r.quantity !== null && r.quantity !== undefined && !Number.isNaN(Number(r.quantity))) ? Number(r.quantity) : 0;
+      const isClosed = r.status === 'closed';
+      let bucketObj = null;
+      if (r.days < 0 || (ym && ym < firstYm)) bucketObj = overdue;
+      else if (monthMap.has(ym)) bucketObj = monthMap.get(ym);
+      else bucketObj = beyond;
+      bucketObj.total++;
+      if (isClosed) bucketObj.closed++; else bucketObj.open++;
+      bucketObj.qty += q;
+    }
+
+    const series = [];
+    if (overdue.total > 0) series.push(overdue);
+    for (const k of monthKeys) series.push(monthMap.get(k));
+
+    return {
+      branch, state, monthsCount, today,
+      filtered,
+      openTotal, closedTotal, branchTotal, checkRate,
+      expiredCount, within30Count, urgent30Count,
+      qtySum, qtyItems,
+      series, overdue, beyond, lastYm
+    };
+  }
+
+  function renderAnalytics() {
+    const m = computeAnalytics();
+    const stateLabel = m.state === 'open' ? 'รอตรวจสอบจุดวาง' : m.state === 'closed' ? 'ตรวจสอบจุดวางแล้ว' : 'ทุกสถานะ';
+    const branchLabel = m.branch || 'ทุกสาขา';
+    $('#analyticsStatus').textContent = 'ข้อมูล ณ ' + time(analyticsLoadedAt || Date.now()) + ' · ' + branchLabel + ' · ' + stateLabel + ' (' + numFmt.format(m.filtered.length) + ' รายการ)';
+
+    $('#analyticsKpis').innerHTML =
+      '<div class="akpi"><span class="akpi-label">รายการตามตัวกรอง</span><strong class="akpi-val">' + numFmt.format(m.filtered.length) + '</strong><span class="akpi-sub">รอตรวจ ' + numFmt.format(m.filtered.filter(r => r.status !== 'closed').length) + ' · ตรวจแล้ว ' + numFmt.format(m.filtered.filter(r => r.status === 'closed').length) + '</span></div>' +
+      '<div class="akpi' + (m.urgent30Count > 0 ? ' danger' : '') + '"><span class="akpi-label">เร่งด่วน (≤ 30 วัน)</span><strong class="akpi-val">' + numFmt.format(m.urgent30Count) + '</strong><span class="akpi-sub">หมดอายุแล้ว ' + numFmt.format(m.expiredCount) + ' · ภายใน 30 วัน ' + numFmt.format(m.within30Count) + '</span></div>' +
+      '<div class="akpi' + (m.checkRate >= 80 && m.branchTotal > 0 ? ' ok' : '') + '"><span class="akpi-label">อัตราตรวจสอบจุดวาง</span><strong class="akpi-val">' + m.checkRate.toFixed(1) + '%</strong><div class="akpi-bar"><span style="width:' + Math.min(100, Math.round(m.checkRate)) + '%"></span></div><span class="akpi-sub">ตรวจแล้ว ' + numFmt.format(m.closedTotal) + ' / ' + numFmt.format(m.branchTotal) + ' รายการ</span></div>' +
+      '<div class="akpi"><span class="akpi-label">ยอดรวมจำนวนสินค้า</span><strong class="akpi-val">' + numFmt.format(m.qtySum) + '</strong><span class="akpi-sub">จาก ' + numFmt.format(m.qtyItems) + ' รายการที่ระบุจำนวน</span></div>';
+
+    const maxVal = Math.max(1, ...m.series.map(s => s.total));
+    $('#analyticsChartSub').textContent = 'แสดงแนวโน้ม ' + m.monthsCount + ' เดือนข้างหน้า (' + branchLabel + ' · ' + stateLabel + ')';
+    $('#analyticsChart').innerHTML = m.series.map(s => {
+      const pct = s.total > 0 ? Math.max(6, Math.round((s.total / maxVal) * 100)) : 2;
+      const cls = s.total === 0 ? 'zero' : (s.key === 'overdue' ? 'overdue' : '');
+      const title = s.label + ': ' + s.total + ' ล็อต (รอตรวจ ' + s.open + ', ตรวจแล้ว ' + s.closed + (s.qty > 0 ? ', รวม ' + numFmt.format(s.qty) + ' ชิ้น' : '') + ')';
+      return '<div class="achart-col" title="' + esc(title) + '">' +
+        '<span class="achart-count">' + (s.total > 0 ? numFmt.format(s.total) : '0') + '</span>' +
+        '<div class="achart-track"><div class="achart-fill ' + cls + '" style="height:' + pct + '%"></div></div>' +
+        '<span class="achart-label">' + esc(s.label) + '</span>' +
+      '</div>';
+    }).join('');
+
+    $('#analyticsExtraNote').textContent = m.beyond.total > 0
+      ? 'หมายเหตุ: มีอีก ' + numFmt.format(m.beyond.total) + ' รายการที่หมดอายุเกิน ' + m.monthsCount + ' เดือนข้างหน้า'
+      : 'ครอบคลุมรายการทั้งหมดในช่วงเวลาที่เลือกแล้ว';
+
+    const tableRows = [...m.series, ...(m.beyond.total > 0 ? [m.beyond] : [])];
+    $('#analyticsMonthlyBody').innerHTML = tableRows.map(s =>
+      '<tr><td>' + esc(s.label) + '</td><td><strong>' + numFmt.format(s.total) + '</strong></td><td>' + numFmt.format(s.open) + '</td><td>' + numFmt.format(s.closed) + '</td><td>' + (s.qty > 0 ? numFmt.format(s.qty) : '—') + '</td></tr>'
+    ).join('');
+  }
+
+  function csvCell(v) {
+    const s = String(v == null ? '' : v);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  function exportAnalyticsCsv() {
+    const m = computeAnalytics();
+    const stateLabel = m.state === 'open' ? 'รอตรวจสอบจุดวาง' : m.state === 'closed' ? 'ตรวจสอบจุดวางแล้ว' : 'ทุกสถานะ';
+    const branchLabel = m.branch || 'ทุกสาขา';
+    const lines = [
+      ['รายงานวิเคราะห์สินค้าหมดอายุ CMUCOOP SUPPORT'],
+      ['สาขา', branchLabel, 'สถานะ', stateLabel, 'วันที่ออกรายงาน', time(Date.now())],
+      [],
+      ['สรุปภาพรวม (KPI)'],
+      ['รายการตามตัวกรอง', m.filtered.length, 'เร่งด่วน (<= 30 วัน)', m.urgent30Count, 'อัตราตรวจสอบจุดวาง (%)', m.checkRate.toFixed(1) + '%', 'ยอดรวมจำนวนสินค้า', m.qtySum],
+      [],
+      ['สรุปรายเดือน (' + m.monthsCount + ' เดือนข้างหน้า)'],
+      ['ช่วงเดือน', 'ทั้งหมด (ล็อต)', 'รอตรวจสอบ', 'ตรวจสอบแล้ว', 'จำนวนชิ้นรวม'],
+      ...[...m.series, ...(m.beyond.total > 0 ? [m.beyond] : [])].map(s => [s.label, s.total, s.open, s.closed, s.qty]),
+      [],
+      ['รายละเอียดรายการทั้งหมดตามตัวกรอง'],
+      ['เลขล็อต', 'บาร์โค้ด', 'ชื่อสินค้า', 'สาขา', 'จุดวาง', 'วันหมดอายุ', 'เหลือ(วัน)', 'จำนวน', 'หน่วย', 'สถานะ', 'หมายเหตุ'],
+      ...m.filtered.map(r => [r.lot, r.barcode || '', r.name, r.branch, r.location || '', date(r.expires), r.days, r.quantity == null ? '' : r.quantity, r.unit || '', statusLabels[r.status] || r.status, r.note || ''])
+    ];
+    const csv = '\uFEFF' + lines.map(row => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'วิเคราะห์สินค้าหมดอายุ_' + m.today + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    toast('ส่งออกไฟล์ Excel (.csv) เรียบร้อยแล้ว');
+  }
+
+  function printAnalyticsReport() {
+    const m = computeAnalytics();
+    const stateLabel = m.state === 'open' ? 'รอตรวจสอบจุดวาง' : m.state === 'closed' ? 'ตรวจสอบจุดวางแล้ว' : 'ทุกสถานะ';
+    const branchLabel = m.branch || 'ทุกสาขา';
+    const tableRows = [...m.series, ...(m.beyond.total > 0 ? [m.beyond] : [])];
+    const maxVal = Math.max(1, ...m.series.map(s => s.total));
+    const barsHtml = m.series.map(s => {
+      const pct = s.total > 0 ? Math.max(6, Math.round((s.total / maxVal) * 100)) : 2;
+      const color = s.total === 0 ? '#d4d4d8' : (s.key === 'overdue' ? '#dc2626' : '#6b3fa0');
+      return '<div class="col"><div class="cnt">' + numFmt.format(s.total) + '</div><div class="trk"><div class="bar" style="height:' + pct + '%;background:' + color + '"></div></div><div class="lbl">' + esc(s.label) + '</div></div>';
+    }).join('');
+    const w = window.open('', '_blank', 'width=960,height=760');
+    if (!w) { toast('เบราว์เซอร์บล็อกหน้าต่างพิมพ์ กรุณาอนุญาตป๊อปอัป', true); return; }
+    w.document.write('<!doctype html><html lang="th"><head><meta charset="utf-8"><title>รายงานวิเคราะห์สินค้าหมดอายุ</title><style>' +
+      '@page{size:A4;margin:14mm}body{font-family:"TH Sarabun New",Sarabun,Tahoma,sans-serif;color:#18181b;margin:0;padding:18px;font-size:15px}' +
+      'h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:18px 0 8px}.meta{color:#52525b;font-size:14px;margin-bottom:14px}' +
+      '.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}.kpi{border:1px solid #d4d4d8;border-radius:8px;padding:10px 12px}.kpi span{display:block;font-size:13px;color:#52525b}.kpi strong{display:block;font-size:22px;margin:2px 0}.kpi small{font-size:12px;color:#71717a}' +
+      '.chart{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;align-items:end;height:170px;border-bottom:1px solid #d4d4d8;padding:10px 4px 4px}.col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}.cnt{font-size:13px;font-weight:700}.trk{width:28px;height:110px;display:flex;align-items:flex-end}.bar{width:100%;border-radius:4px 4px 0 0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.lbl{font-size:12px;margin-top:4px;white-space:nowrap}' +
+      'table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}th,td{border:1px solid #d4d4d8;padding:6px 8px;text-align:left}th{background:#f4f4f5;-webkit-print-color-adjust:exact;print-color-adjust:exact}th:not(:first-child),td:not(:first-child){text-align:right}' +
+      '</style></head><body>' +
+      '<h1>รายงานวิเคราะห์สินค้าหมดอายุ · CMUCOOP SUPPORT</h1>' +
+      '<div class="meta">สาขา: ' + esc(branchLabel) + ' · สถานะ: ' + esc(stateLabel) + ' · พิมพ์เมื่อ ' + esc(time(Date.now())) + '</div>' +
+      '<div class="kpis">' +
+      '<div class="kpi"><span>รายการตามตัวกรอง</span><strong>' + numFmt.format(m.filtered.length) + '</strong><small>รอตรวจ ' + numFmt.format(m.filtered.filter(r => r.status !== 'closed').length) + ' · ตรวจแล้ว ' + numFmt.format(m.filtered.filter(r => r.status === 'closed').length) + '</small></div>' +
+      '<div class="kpi"><span>เร่งด่วน (≤ 30 วัน)</span><strong>' + numFmt.format(m.urgent30Count) + '</strong><small>หมดอายุแล้ว ' + numFmt.format(m.expiredCount) + ' · ภายใน 30 วัน ' + numFmt.format(m.within30Count) + '</small></div>' +
+      '<div class="kpi"><span>อัตราตรวจสอบจุดวาง</span><strong>' + m.checkRate.toFixed(1) + '%</strong><small>ตรวจแล้ว ' + numFmt.format(m.closedTotal) + ' / ' + numFmt.format(m.branchTotal) + '</small></div>' +
+      '<div class="kpi"><span>ยอดรวมจำนวนสินค้า</span><strong>' + numFmt.format(m.qtySum) + '</strong><small>จาก ' + numFmt.format(m.qtyItems) + ' รายการที่ระบุ</small></div>' +
+      '</div>' +
+      '<h2>แนวโน้มสินค้าหมดอายุรายเดือน (' + m.monthsCount + ' เดือนข้างหน้า)</h2>' +
+      '<div class="chart">' + barsHtml + '</div>' +
+      '<h2>ตารางสรุปรายเดือน</h2>' +
+      '<table><thead><tr><th>ช่วงเดือน</th><th>ทั้งหมด (ล็อต)</th><th>รอตรวจสอบ</th><th>ตรวจสอบแล้ว</th><th>จำนวนชิ้นรวม</th></tr></thead><tbody>' +
+      tableRows.map(s => '<tr><td>' + esc(s.label) + '</td><td>' + numFmt.format(s.total) + '</td><td>' + numFmt.format(s.open) + '</td><td>' + numFmt.format(s.closed) + '</td><td>' + (s.qty > 0 ? numFmt.format(s.qty) : '—') + '</td></tr>').join('') +
+      '</tbody></table>' +
+      '<script>window.onload=function(){window.print();};</script></body></html>');
+    w.document.close();
+  }
+
+  function openAnalytics() {
+    populateAnalyticsBranches();
+    if ($('#analyticsBranch') && $('#branchFilter').value) $('#analyticsBranch').value = $('#branchFilter').value;
+    $('#analyticsDialog').showModal();
+    loadAnalyticsData(true);
+  }
+
+  if ($('#analyticsBtn')) $('#analyticsBtn').addEventListener('click', openAnalytics);
+  if ($('#closeAnalytics')) $('#closeAnalytics').addEventListener('click', () => $('#analyticsDialog').close());
+  if ($('#cancelAnalytics')) $('#cancelAnalytics').addEventListener('click', () => $('#analyticsDialog').close());
+  if ($('#analyticsBranch')) $('#analyticsBranch').addEventListener('change', renderAnalytics);
+  if ($('#analyticsState')) $('#analyticsState').addEventListener('change', renderAnalytics);
+  if ($('#analyticsMonths')) $('#analyticsMonths').addEventListener('change', renderAnalytics);
+  if ($('#analyticsRefreshBtn')) $('#analyticsRefreshBtn').addEventListener('click', () => loadAnalyticsData(true));
+  if ($('#analyticsExportBtn')) $('#analyticsExportBtn').addEventListener('click', exportAnalyticsCsv);
+  if ($('#analyticsPrintBtn')) $('#analyticsPrintBtn').addEventListener('click', printAnalyticsReport);
+
   $('#closeInspect').addEventListener('click', () => { closeCamera(); $('#inspectDialog').close(); });
   $('#cancelInspect').addEventListener('click', () => { closeCamera(); $('#inspectDialog').close(); });
   $('#inspectSearchBtn').addEventListener('click', runInspect);

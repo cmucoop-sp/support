@@ -2,14 +2,14 @@
   'use strict';
   const $ = selector => document.querySelector(selector);
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const statuses = { normal: 'ปกติ', irreparable: 'ไม่สามารถซ่อมได้', repair: 'ต้องทำการซ่อม', reduced: 'ลด ระหว่างปี' };
+  const statuses = { normal: 'ปกติ', abnormal: 'ไม่ปกติ', irreparable: 'ไม่สามารถซ่อมได้', repair: 'ต้องทำการซ่อม', reduced: 'ลด ระหว่างปี' };
   const moneyKeys = ['total', 'opening', 'increase', 'decrease', 'closing', 'net'];
   const fmtMoney = new Intl.NumberFormat('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const fmtInt = new Intl.NumberFormat('th-TH');
   const fmtDate = new Intl.DateTimeFormat('th-TH', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' });
   const fmtTime = new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
   let token = '', user = null, data = null, page = 1, loadSeq = 0, searchTimer, imageTimer, toastTimer, formState = null, saving = false, titleRevision;
-  let pendingImageData = null, parsedImportItems = null, stickerPool = [], selectedStickerIds = new Set(), qrRefCode = '', qrTargetRow = null, qrAutoOpened = false;
+  let pendingImageData = null, parsedImportItems = null, stickerPool = [], selectedStickerIds = new Set(), qrRefCode = '', qrTargetRow = null, qrAutoOpened = false, qrPendingMore = false, activeStatus = '';
   const rowSaveTimers = new Map();
   let lastNormalClick = { key: '', ts: 0, from: '' };
 
@@ -60,7 +60,7 @@
       box.textContent = m === 'check' ? '✓' : m === 'cross' ? '✕' : '';
     }
     if (txt) {
-      txt.textContent = m === 'check' ? 'ปกติ (✓ ติ๊กถูก)' : m === 'cross' ? 'ปกติ (✕ กากบาท)' : 'ปกติ (ว่าง)';
+      txt.textContent = m === 'check' ? 'ปกติ (✓ ติ๊กถูก)' : m === 'cross' ? 'ไม่ปกติ (✕ กากบาท)' : 'ปกติ (ว่าง)';
     }
   }
 
@@ -72,21 +72,64 @@
     return m[3] + '/' + m[2] + '/' + y;
   }
 
+  function isPhpApi() {
+    return /\.php(?:[?#]|$)/i.test(String(window.API_URL || ''));
+  }
+
+  function phpFileUrl(fid) {
+    try {
+      const api = new URL(window.API_URL || './api.php', location.href);
+      api.search = '?media=' + encodeURIComponent(fid);
+      return api.href;
+    } catch (_) { return './api.php?media=' + encodeURIComponent(fid); }
+  }
+
   function safeUrl(value) {
     const raw = String(value == null ? '' : value).trim();
     if (!raw) return '';
-    if (/^\/file\/[0-9a-f]{32}$/i.test(raw)) {
-      try { return new URL(window.API_URL || location.origin).origin + raw; } catch (_) { return raw; }
+    const relFile = /^\/file\/([a-zA-Z0-9._-]+)$/i.exec(raw);
+    if (relFile) {
+      if (isPhpApi()) return phpFileUrl(relFile[1]);
+      try { return new URL(window.API_URL || location.origin, location.href).origin + raw; } catch (_) { return raw; }
+    }
+    const relApi = /^(?:\.?\/)?api\.php\?(?:media|file)=([a-zA-Z0-9._-]+)$/i.exec(raw);
+    if (relApi) {
+      return isPhpApi() ? phpFileUrl(relApi[1]) : new URL(raw, location.href).href;
     }
     try {
       const u = new URL(raw);
-      return ['https:', 'http:'].includes(u.protocol) && !u.username && !u.password ? u.href : '';
+      if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password) return '';
+      if (typeof location !== 'undefined' && location.protocol === 'https:' && u.protocol === 'http:' && u.hostname === location.hostname) {
+        u.protocol = 'https:';
+      }
+      if (isPhpApi() && typeof location !== 'undefined' && u.hostname === location.hostname) {
+        const hm = /^\/file\/([a-zA-Z0-9._-]+)$/i.exec(u.pathname);
+        if (hm) return phpFileUrl(hm[1]);
+        const qf = u.searchParams.get('file') || u.searchParams.get('media');
+        if (qf && /api\.php$/i.test(u.pathname)) return phpFileUrl(qf);
+      }
+      const dm1 = /^https?:\/\/(?:drive|docs)\.google\.com\/(?:file\/d\/|uc\?[^#]*id=|open\?[^#]*id=|thumbnail\?[^#]*id=)([a-zA-Z0-9_-]{10,})/i.exec(u.href);
+      const dm2 = !dm1 ? /^https?:\/\/drive\.google\.com\/.*?[?&]id=([a-zA-Z0-9_-]{10,})/i.exec(u.href) : null;
+      const gdriveId = (dm1 && dm1[1]) || (dm2 && dm2[1]) || '';
+      if (gdriveId) return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(gdriveId) + '&sz=w1000';
+      return u.href;
     } catch (_) { return ''; }
   }
 
+  function isExternalImageUrl(url) {
+    const s = String(url || '').trim();
+    if (!s || !/^https?:\/\//i.test(s)) return false;
+    if (/[?&](?:media|file)=[a-zA-Z0-9._-]+/i.test(s)) return false;
+    if (/\/file\/[0-9a-f]{32}(?:[?#]|$)/i.test(s)) return false;
+    return true;
+  }
+
   function extractFid(url) {
-    const m = /\/file\/([0-9a-f]{32})(?:[?#]|$)/i.exec(String(url || ''));
-    return m ? m[1].toLowerCase() : '';
+    const s = String(url || '');
+    const m1 = /[?&](?:media|file)=([a-zA-Z0-9._-]+)/i.exec(s);
+    if (m1) return m1[1].toLowerCase();
+    const m2 = /\/file\/([0-9a-f]{32})(?:[?#]|$)/i.exec(s);
+    return m2 ? m2[1].toLowerCase() : '';
   }
 
   function assetQrLink(row, baseHref) {
@@ -138,50 +181,87 @@
   }
 
   /* ==================== QR Code Deep-Link Spotlight ==================== */
+  function syncQrGuestMode() {
+    const isGuestQr = !!(qrRefCode && !user);
+    document.body.classList.toggle('qr-guest-mode', isGuestQr);
+    if (isGuestQr && !qrPendingMore) {
+      $('#loginPanel').hidden = true;
+    } else if (!user) {
+      $('#loginPanel').hidden = false;
+    }
+    const backBtn = $('#qrBackToCardBtn');
+    if (backBtn) backBtn.hidden = !(isGuestQr && qrPendingMore);
+    const h = $('#loginHeading'), sub = $('#loginSubcopy');
+    if (h) h.textContent = (isGuestQr && qrPendingMore) ? 'เข้าสู่ระบบเพื่อดูข้อมูลเพิ่มเติม' : 'เข้าสู่ระบบ';
+    if (sub) sub.textContent = (isGuestQr && qrPendingMore)
+      ? 'หลังเข้าสู่ระบบจะแสดงรายละเอียด มูลค่า และค่าเสื่อมราคาของสินทรัพย์นี้ทันที'
+      : 'ใช้บัญชีเดียวกับระบบ CMUCOOP';
+  }
+
   function renderQrSpotlight(row, errorMsg = '') {
     const card = $('#qrAssetCard');
     if (!card) return;
-    if (!qrRefCode && !row && !errorMsg) { card.hidden = true; return; }
+    if (!qrRefCode && !row && !errorMsg) { card.hidden = true; document.body.classList.remove('qr-guest-mode'); return; }
     card.hidden = false;
+    syncQrGuestMode();
     const errEl = $('#qrAssetError'), bodyEl = $('#qrAssetBody');
     if (errorMsg) {
       errEl.textContent = errorMsg; errEl.hidden = false; bodyEl.hidden = true;
-      $('#qrAssetOpenBtn').hidden = true; $('#qrAssetStickerBtn').hidden = true;
+      $('#qrAssetStatus').hidden = true;
+      $('#qrAssetClearBtn').hidden = !user;
       return;
     }
     errEl.hidden = true; bodyEl.hidden = false;
     qrTargetRow = row;
-    $('#qrAssetHeading').textContent = (row.code ? 'รหัสสินทรัพย์ ' + row.code + ' · ' : '') + row.name;
+    $('#qrAssetHeading').textContent = row.code ? 'รหัสสินทรัพย์ ' + row.code : 'ข้อมูลสินทรัพย์';
     $('#qrAssetCode').textContent = row.code || row.id || '–';
     $('#qrAssetDate').textContent = row.received ? formatStickerDate(row.received, 'slash') + ' (' + date(row.received) + ')' : '–';
     $('#qrAssetSeq').textContent = row.seq ? fmtInt.format(row.seq) : '–';
     const stEl = $('#qrAssetStatus');
+    stEl.hidden = false;
     const nMark = getNormalMark(row);
     if (row.status === 'normal' && nMark === 'cross') {
-      stEl.textContent = 'ปกติ: ✕ กากบาท';
-      stEl.className = 'status-pill cross';
+      stEl.textContent = 'ไม่ปกติ';
+      stEl.className = 'status-pill abnormal';
     } else {
       stEl.textContent = statuses[row.status] || row.status || '–';
       stEl.className = 'status-pill ' + (row.status || 'normal');
     }
     $('#qrAssetName').textContent = row.name || '–';
     $('#qrAssetLocation').textContent = row.location || '–';
-    $('#qrAssetNote').textContent = row.note || '–';
+    const hasNote = !!(row.note && String(row.note).trim());
+    $('#qrAssetNoteWrap').hidden = !hasNote;
+    $('#qrAssetNote').textContent = hasNote ? row.note : '–';
     const url = safeUrl(row.imageUrl);
     $('#qrAssetPhoto').innerHTML = url
-      ? '<img src="' + esc(url) + '" alt="' + esc(row.name) + '" referrerpolicy="no-referrer">'
+      ? '<button type="button" data-zoom="' + esc(url) + '" data-name="' + esc(row.name) + '"><img src="' + esc(url) + '" alt="' + esc(row.name) + '" referrerpolicy="no-referrer"></button>'
       : '<span class="photo-empty">ไม่มีรูปภาพ</span>';
-    $('#qrAssetOpenBtn').hidden = !user;
-    $('#qrAssetStickerBtn').hidden = !user;
+    const loggedIn = !!user;
+    const canEdit = !!(data && data.me && data.me.edit);
+    $('#qrAssetClearBtn').hidden = !loggedIn;
+    $('#qrLoginHint').hidden = loggedIn;
+    $('#qrStaffActions').hidden = !loggedIn;
+    $('#qrAssetOpenBtn').hidden = !loggedIn || !canEdit;
+    $('#qrAssetStickerBtn').hidden = !loggedIn;
+    const moreBtn = $('#qrAssetMoreBtn');
+    if (moreBtn) {
+      moreBtn.innerHTML = loggedIn
+        ? 'ดูข้อมูลเพิ่มเติม'
+        : '<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg> ดูข้อมูลเพิ่มเติม';
+    }
   }
 
   async function loadQrReference() {
-    if (!qrRefCode) { $('#qrAssetCard').hidden = true; return; }
+    if (!qrRefCode) { $('#qrAssetCard').hidden = true; document.body.classList.remove('qr-guest-mode'); return; }
     try {
       if (token && user) {
         const row = await call('assetsGetByCode', qrRefCode);
         renderQrSpotlight(row);
-        if (!qrAutoOpened) { qrAutoOpened = true; openForm(row); }
+        if (qrPendingMore || !qrAutoOpened) {
+          qrPendingMore = false;
+          qrAutoOpened = true;
+          openDetailDialog(row);
+        }
       } else {
         const res = await call('assetsPublicByCode', qrRefCode);
         if (res && res.row) renderQrSpotlight(res.row);
@@ -195,15 +275,24 @@
     token = ''; user = null; data = null; formState = null; loadSeq++;
     try { sessionStorage.removeItem('pm_tok'); sessionStorage.removeItem('pm_me'); } catch (_) {}
     document.querySelectorAll('dialog[open]').forEach(d => d.close());
-    $('#workspace').hidden = true; $('#loginPanel').hidden = false; $('#logout').hidden = true; $('#me').textContent = '';
+    $('#workspace').hidden = true; $('#logout').hidden = true; $('#me').textContent = '';
     $('#rows').innerHTML = ''; $('#stats').innerHTML = ''; $('#totals').innerHTML = ''; $('#password').value = ''; $('#loginError').textContent = message;
-    if (qrRefCode) loadQrReference();
+    if (qrRefCode && !message) {
+      syncQrGuestMode();
+      loadQrReference();
+    } else {
+      if (qrRefCode && message) qrPendingMore = true;
+      syncQrGuestMode();
+      $('#loginPanel').hidden = false;
+      if (qrRefCode) loadQrReference();
+    }
   }
 
   async function startApp() {
     const me = await call('whoami');
     if (!(me.perms && me.perms.assets)) { showLogin('บัญชีนี้ยังไม่มีสิทธิ์รายการสินทรัพย์ กรุณาให้ Admin เปิดสิทธิ์ในหน้าตั้งค่า'); return; }
-    user = me; $('#loginPanel').hidden = true; $('#workspace').hidden = false; $('#logout').hidden = false;
+    user = me; document.body.classList.remove('qr-guest-mode');
+    $('#loginPanel').hidden = true; $('#workspace').hidden = false; $('#logout').hidden = false;
     $('#me').textContent = me.name + (me.role === 'admin' ? ' · Admin' : '');
     try { sessionStorage.setItem('pm_tok', token); sessionStorage.setItem('pm_me', JSON.stringify(me)); } catch (_) {}
     if (qrRefCode && !$('#search').value) $('#search').value = qrRefCode;
@@ -215,10 +304,10 @@
     if (!token || !user) return;
     const seq = ++loadSeq; $('#refresh').disabled = true;
     try {
-      const result = await call('assetsList', { page, pageSize: Number($('#pageSize').value), q: $('#search').value.trim(), status: $('#statusFilter').value, location: $('#locationFilter').value });
+      const result = await call('assetsList', { page, pageSize: $('#pageSize').value === 'all' ? 'all' : Number($('#pageSize').value || 30), q: $('#search').value.trim(), status: activeStatus, location: '' });
       if (seq !== loadSeq) return;
       data = result;
-      const maxPage = Math.max(1, Math.ceil(data.total / data.pageSize));
+      const maxPage = ($('#pageSize').value === 'all' || data.pageSize >= 5000) ? 1 : Math.max(1, Math.ceil(data.total / data.pageSize));
       if (page > maxPage) { page = maxPage; return load(); }
       $('#loadError').hidden = true; render();
     } catch (e) {
@@ -233,19 +322,58 @@
     $('#addAsset').hidden = !data.me.edit; $('#editTitle').hidden = !data.me.edit;
     $('#importExcelBtn').hidden = !data.me.edit;
     const allCount = Object.values(data.counts).reduce((a, b) => a + b, 0);
-    const stats = [['', 'สินทรัพย์ทั้งหมด', allCount], ...Object.entries(statuses).map(([key, title]) => [key, title, data.counts[key]])];
-    $('#stats').innerHTML = stats.map(([key, title, count]) => '<button type="button" class="stat ' + key + '" data-status="' + key + '" aria-pressed="' + ($('#statusFilter').value === key) + '"><span>' + title + '</span><strong>' + fmtInt.format(count) + '</strong><small>รายการ</small></button>').join('');
-    const selected = $('#locationFilter').value;
-    const locations = [...new Set([...data.locations, ...(selected ? [selected] : [])])].sort();
-    $('#locationFilter').innerHTML = '<option value="">ทุกสถานที่</option>' + locations.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join(''); $('#locationFilter').value = selected;
+    const stats = [['', 'สินทรัพย์ทั้งหมด', allCount], ...Object.entries(statuses).map(([key, title]) => [key, title, data.counts[key] || 0])];
+    $('#stats').innerHTML = stats.map(([key, title, count]) => '<button type="button" class="stat ' + key + '" data-status="' + key + '" aria-pressed="' + (activeStatus === key) + '"><span>' + title + '</span><strong>' + fmtInt.format(count) + '</strong><small>รายการ</small></button>').join('');
     $('#locationChoices').innerHTML = data.locations.map(v => '<option value="' + esc(v) + '"></option>').join('');
-    $('#resultInfo').textContent = fmtInt.format(data.total) + ' รายการ' + ($('#statusFilter').value ? ' · ' + statuses[$('#statusFilter').value] : ' · ทุกสถานะ');
+    $('#resultInfo').textContent = fmtInt.format(data.total) + ' รายการ' + (activeStatus ? ' · ' + statuses[activeStatus] : ' · ทุกสถานะ');
     $('#netSummary').textContent = 'ราคาสินทรัพย์สุทธิตามตัวกรอง ' + fmtMoney.format(data.summary.net) + ' บาท';
     $('#rows').innerHTML = data.rows.length ? data.rows.map(rowHtml).join('') : '<tr><td colspan="19" class="empty"><strong>' + (allCount ? 'ไม่พบรายการตามตัวกรอง' : 'เริ่มบันทึกรายการสินทรัพย์') + '</strong>' + (allCount ? 'ลองเปลี่ยนคำค้น สถานที่ หรือสถานะ' : 'เพิ่มรายการแรกพร้อมรูปภาพและข้อมูลสินทรัพย์') + (data.me.edit ? '<br><button type="button" class="button primary" data-new>+ เพิ่มสินทรัพย์</button>' : '') + '</td></tr>';
     $('#totals').innerHTML = data.total ? '<tr><td colspan="10">รวมตามตัวกรอง ' + fmtInt.format(data.total) + ' รายการ</td><td class="num">' + amount(data.summary.total) + '</td><td class="num">–</td>' + ['opening', 'increase', 'decrease', 'closing', 'net'].map(k => '<td class="num">' + amount(data.summary[k]) + '</td>').join('') + '<td colspan="2"></td></tr>' : '';
-    const maxPage = Math.max(1, Math.ceil(data.total / data.pageSize));
+    renderAssetGrid(allCount);
+    applyViewMode();
+    const maxPage = ($('#pageSize').value === 'all' || data.pageSize >= 5000) ? 1 : Math.max(1, Math.ceil(data.total / data.pageSize));
     $('#pageInfo').textContent = 'หน้า ' + page + ' / ' + fmtInt.format(maxPage); $('#prev').disabled = page <= 1; $('#next').disabled = page >= maxPage;
     $('#updated').textContent = 'โหลดล่าสุด ' + fmtTime.format(new Date()) + ' · ข้อมูลตัวเลขตามทะเบียนที่บันทึก';
+    if (data && data.me && data.me.edit) queueVisibleExternalImageIngest();
+  }
+
+  const ingestedAttemptedIds = new Set();
+  let ingestBgRunning = false;
+  async function queueVisibleExternalImageIngest() {
+    if (ingestBgRunning || !data || !Array.isArray(data.rows)) return;
+    const targets = data.rows.filter(r => r && r.id && !ingestedAttemptedIds.has(r.id) && isExternalImageUrl(r.imageUrl)).map(r => r.id).slice(0, 10);
+    if (!targets.length) return;
+    targets.forEach(id => ingestedAttemptedIds.add(id));
+    ingestBgRunning = true;
+    try {
+      const res = await call('assetsIngestExternalImages', targets);
+      const upd = res && res.updated;
+      if (upd && typeof upd === 'object') {
+        Object.entries(upd).forEach(([id, newUrl]) => {
+          const row = data && data.rows && data.rows.find(r => r.id === id);
+          if (row) row.imageUrl = newUrl;
+          const tr = document.querySelector('tr[data-row-id="' + id + '"]');
+          if (tr) {
+            const img = tr.querySelector('img.thumb');
+            const safe = safeUrl(newUrl);
+            if (img && safe) img.src = safe;
+            else if (safe) {
+              const empty = tr.querySelector('.photo-empty');
+              if (empty) {
+                const btn = document.createElement('button');
+                btn.type = 'button'; btn.className = 'photo-button'; btn.dataset.image = id;
+                btn.innerHTML = '<img class="thumb" src="' + esc(safe) + '" alt="' + esc((row && row.name) || '') + '" loading="lazy" referrerpolicy="no-referrer">';
+                empty.replaceWith(btn);
+              }
+            }
+          }
+        });
+      }
+    } catch (_) {
+      // ignore silent background ingest errors
+    } finally {
+      ingestBgRunning = false;
+    }
   }
 
   function rowHtml(r) {
@@ -266,6 +394,91 @@
       normalCell + otherStatusCells +
       '<td class="num">' + amount(r.total) + '</td><td class="num">' + (r.rate == null ? '–' : fmtMoney.format(r.rate) + '%') + '</td>' + ['opening', 'increase', 'decrease', 'closing', 'net'].map(k => '<td class="num">' + amount(r[k]) + '</td>').join('') +
       '<td class="note">' + esc(r.note) + '</td><td class="action-cell"><div class="row-actions"><button type="button" class="action-button" data-edit="' + esc(r.id) + '">' + (canEdit ? 'แก้ไข' : 'ดูข้อมูล') + '</button><button type="button" class="action-button sticker-btn" data-sticker="' + esc(r.id) + '">สติกเกอร์</button></div></td></tr>';
+  }
+
+  let assetViewMode = 'grid';
+  let detailRowRef = null;
+
+  function applyViewMode() {
+    const isGrid = assetViewMode === 'grid';
+    if ($('#assetTableWrap')) $('#assetTableWrap').hidden = isGrid;
+    if ($('#assetGridWrap')) $('#assetGridWrap').hidden = !isGrid;
+    if ($('#tableGuideHint')) $('#tableGuideHint').hidden = isGrid;
+    if ($('#viewTableBtn')) $('#viewTableBtn').setAttribute('aria-pressed', String(!isGrid));
+    if ($('#viewGridBtn')) $('#viewGridBtn').setAttribute('aria-pressed', String(isGrid));
+  }
+
+  function tileCardHtml(r) {
+    const url = safeUrl(r.imageUrl);
+    const isHighlight = qrRefCode && (String(r.code || '').toLowerCase() === qrRefCode.toLowerCase() || r.id === qrRefCode);
+    const media = url
+      ? '<button type="button" class="tile-photo-btn" data-image="' + esc(r.id) + '" aria-label="ดูภาพ ' + esc(r.name) + '"><img class="thumb" src="' + esc(url) + '" alt="' + esc(r.name) + '" loading="lazy" referrerpolicy="no-referrer"></button>'
+      : '<span class="photo-empty">ไม่มีรูปภาพ</span>';
+    const stKey = (r.status === 'normal' && getNormalMark(r) === 'cross') ? 'abnormal' : (r.status || 'normal');
+    const stText = statuses[stKey] || 'ปกติ';
+    const metaParts = [];
+    if (r.code) metaParts.push('<strong>' + esc(r.code) + '</strong>');
+    if (r.location) metaParts.push(esc(r.location));
+    const metaLine = metaParts.length ? metaParts.join(' · ') : 'ไม่ระบุรหัส / สถานที่';
+    return '<article class="asset-tile' + (isHighlight ? ' qr-highlight' : '') + '" data-row-id="' + esc(r.id) + '">' +
+      '<div class="asset-tile-media">' + media +
+        '<span class="asset-tile-seq">#' + fmtInt.format(r.seq) + '</span>' +
+        '<span class="asset-tile-status st-' + esc(stKey) + '">' + esc(stText) + '</span>' +
+      '</div>' +
+      '<div class="asset-tile-body">' +
+        '<div class="asset-tile-name" title="' + esc(r.name) + '">' + esc(r.name) + '</div>' +
+        '<div class="asset-tile-meta" title="' + esc((r.code ? r.code + ' · ' : '') + (r.location || '')) + '">' + metaLine + '</div>' +
+        '<button type="button" class="asset-tile-btn" data-detail="' + esc(r.id) + '">ดูข้อมูลเพิ่มเติม</button>' +
+      '</div>' +
+    '</article>';
+  }
+
+  function renderAssetGrid(allCount) {
+    const gridEl = $('#assetGrid');
+    if (!gridEl) return;
+    if (!data || !data.rows.length) {
+      gridEl.innerHTML = '<div class="asset-grid-empty"><strong>' + (allCount ? 'ไม่พบรายการตามตัวกรอง' : 'เริ่มบันทึกรายการสินทรัพย์') + '</strong>' + (allCount ? 'ลองเปลี่ยนคำค้น สถานที่ หรือสถานะ' : 'เพิ่มรายการแรกพร้อมรูปภาพและข้อมูลสินทรัพย์') + '</div>';
+      if ($('#assetGridTotals')) $('#assetGridTotals').innerHTML = '';
+      return;
+    }
+    gridEl.innerHTML = data.rows.map(tileCardHtml).join('');
+    if ($('#assetGridTotals')) {
+      $('#assetGridTotals').innerHTML = '<span>รวมตามตัวกรอง <strong>' + fmtInt.format(data.total) + '</strong> รายการ</span><span>ราคาสินทรัพย์สุทธิ <strong>' + fmtMoney.format(data.summary.net) + '</strong> บาท</span>';
+    }
+  }
+
+  function openDetailDialog(r) {
+    if (!r || !$('#assetDetailDialog')) return;
+    detailRowRef = r;
+    const url = safeUrl(r.imageUrl);
+    const stKey = (r.status === 'normal' && getNormalMark(r) === 'cross') ? 'abnormal' : (r.status || 'normal');
+    const stText = statuses[stKey] || 'ปกติ';
+    const nMark = getNormalMark(r);
+    const nLabel = nMark === 'check' ? '✓ ติ๊กถูก' : nMark === 'cross' ? '✕ กากบาท' : 'ว่าง';
+    $('#detailHeading').textContent = r.name || 'ข้อมูลสินทรัพย์';
+    $('#assetDetailBody').innerHTML =
+      '<div class="detail-top">' +
+        '<div class="detail-photo">' + (url ? '<button type="button" data-image="' + esc(r.id) + '" aria-label="ขยายภาพ"><img src="' + esc(url) + '" alt="' + esc(r.name) + '" referrerpolicy="no-referrer"></button>' : '<span class="photo-empty">ไม่มีรูปภาพ</span>') + '</div>' +
+        '<div class="detail-fields">' +
+          '<div><span>ลำดับ</span><strong>' + fmtInt.format(r.seq) + '</strong></div>' +
+          '<div><span>รหัสสินทรัพย์</span><strong>' + esc(r.code || '–') + '</strong></div>' +
+          '<div><span>วันที่รับสินทรัพย์</span><strong>' + date(r.received) + '</strong></div>' +
+          '<div><span>สถานะ</span><strong>' + esc(stText) + ' (ปกติ: ' + esc(nLabel) + ')</strong></div>' +
+          '<div class="span-2"><span>สถานที่ตั้งสินทรัพย์</span><strong>' + esc(r.location || '–') + '</strong></div>' +
+          '<div class="span-2"><span>หมายเหตุ</span><strong>' + esc(r.note || '–') + '</strong></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="detail-money-grid">' +
+        '<div><span>ราคาทุนรวม</span><strong>' + amount(r.total) + '</strong></div>' +
+        '<div><span>อัตราค่าเสื่อม</span><strong>' + (r.rate == null ? '–' : fmtMoney.format(r.rate) + '%') + '</strong></div>' +
+        '<div><span>ค่าเสื่อมยกมา</span><strong>' + amount(r.opening) + '</strong></div>' +
+        '<div><span>เพิ่มระหว่างปี</span><strong>' + amount(r.increase) + '</strong></div>' +
+        '<div><span>ลดระหว่างปี</span><strong>' + amount(r.decrease) + '</strong></div>' +
+        '<div><span>ค่าเสื่อมยกไป</span><strong>' + amount(r.closing) + '</strong></div>' +
+        '<div class="net-box"><span>ราคาสินทรัพย์สุทธิ</span><strong>' + amount(r.net) + '</strong></div>' +
+      '</div>';
+    if ($('#detailEditBtn')) $('#detailEditBtn').hidden = !(data && data.me && data.me.edit);
+    $('#assetDetailDialog').showModal();
   }
 
   function syncRowStatusDom(r) {
@@ -946,11 +1159,12 @@
 
   function extractWorkbookImages(wb) {
     const bySheet = Object.create(null);
+    const cellImagesBySheet = Object.create(null);
     const sheetXmlBySheet = Object.create(null);
     const dispImgMap = Object.create(null);
     const mediaCache = Object.create(null);
     const wbFiles = wb && wb.files;
-    if (!wbFiles) return { bySheet, dispImgMap, sheetXmlBySheet };
+    if (!wbFiles) return { bySheet, cellImagesBySheet, dispImgMap, sheetXmlBySheet };
 
     function getMediaObj(targetPath) {
       if (!targetPath) return null;
@@ -971,6 +1185,7 @@
       return obj;
     }
 
+    // 1. WPS / Excel DISPIMG (xl/cellimages.xml)
     const cellImgXml = zipText(wbFiles, 'xl/cellimages.xml');
     if (cellImgXml) {
       const cellImgRels = parseRelsXml(zipText(wbFiles, 'xl/_rels/cellimages.xml.rels'), 'xl/cellimages.xml');
@@ -982,6 +1197,67 @@
           const obj = getMediaObj(cellImgRels[embed].target);
           if (obj) dispImgMap[name] = obj;
         }
+      }
+    }
+
+    // 2. Google Sheets & Excel 365 Place-in-Cell Images (xl/richData/* + xl/metadata.xml)
+    const vmToMedia = Object.create(null);
+    const rvRelXml = zipText(wbFiles, 'xl/richData/richValueRel.xml');
+    const rvXml = zipText(wbFiles, 'xl/richData/rdrichvalue.xml');
+    if (rvRelXml && rvXml) {
+      const rvRels = parseRelsXml(zipText(wbFiles, 'xl/richData/_rels/richValueRel.xml.rels'), 'xl/richData/richValueRel.xml');
+      const relTargets = [];
+      for (const m of rvRelXml.matchAll(/<(?:\w+:)?rel\b[^>]*\b(?:\w+:)?id=["']([^"']+)["'][^>]*\/?>/gi)) {
+        const rId = m[1];
+        relTargets.push(rvRels[rId] ? rvRels[rId].target : '');
+      }
+      // Map structure index -> LocalImageIdentifier value slot index (default 0)
+      const structKeySlot = [];
+      const structXml = zipText(wbFiles, 'xl/richData/rdrichvaluestructure.xml');
+      if (structXml) {
+        for (const sm of structXml.matchAll(/<(?:\w+:)?s\b[^>]*>([\s\S]*?)<\/(?:\w+:)?s>/gi)) {
+          let slot = 0, idx = 0;
+          for (const km of sm[1].matchAll(/<(?:\w+:)?k\b[^>]*\bn=["']([^"']+)["'][^>]*\/?>/gi)) {
+            if (/LocalImageIdentifier/i.test(km[1])) { slot = idx; break; }
+            idx++;
+          }
+          structKeySlot.push(slot);
+        }
+      }
+      const rvMedia = [];
+      for (const m of rvXml.matchAll(/<(?:\w+:)?rv\b([^>]*)>([\s\S]*?)<\/(?:\w+:)?rv>/gi)) {
+        const sIdx = Number((/\bs=["'](\d+)["']/i.exec(m[1]) || [])[1] || 0);
+        const slot = structKeySlot[sIdx] != null ? structKeySlot[sIdx] : 0;
+        const vals = Array.from(m[2].matchAll(/<(?:\w+:)?v>([^<]*)<\/(?:\w+:)?v>/gi)).map(x => x[1].trim());
+        const relIdx = Number(vals[slot]);
+        const target = Number.isInteger(relIdx) && relTargets[relIdx] ? relTargets[relIdx] : '';
+        rvMedia.push(target ? getMediaObj(target) : null);
+      }
+
+      const metaXml = zipText(wbFiles, 'xl/metadata.xml');
+      if (metaXml) {
+        const futureRvb = [];
+        for (const fm of metaXml.matchAll(/<(?:\w+:)?futureMetadata\b[^>]*name=["']XLRICHVALUE["'][^>]*>([\s\S]*?)<\/(?:\w+:)?futureMetadata>/gi)) {
+          for (const bm of fm[1].matchAll(/<(?:\w+:)?bk>([\s\S]*?)<\/(?:\w+:)?bk>/gi)) {
+            const rvb = /<(?:\w+:)?rvb\b[^>]*\bi=["'](\d+)["']/i.exec(bm[1]);
+            futureRvb.push(rvb ? Number(rvb[1]) : -1);
+          }
+        }
+        const vmBlock = (/<(?:\w+:)?valueMetadata\b[^>]*>([\s\S]*?)<\/(?:\w+:)?valueMetadata>/i.exec(metaXml) || [])[1] || '';
+        let vmIndex = 1;
+        for (const bm of vmBlock.matchAll(/<(?:\w+:)?bk>([\s\S]*?)<\/(?:\w+:)?bk>/gi)) {
+          const rc = /<(?:\w+:)?rc\b[^>]*\bv=["'](\d+)["']/i.exec(bm[1]);
+          if (rc) {
+            const fIdx = Number(rc[1]);
+            const rvIdx = futureRvb.length ? futureRvb[fIdx] : fIdx;
+            if (rvIdx >= 0 && rvMedia[rvIdx]) vmToMedia[vmIndex] = rvMedia[rvIdx];
+          }
+          vmIndex++;
+        }
+      }
+      // Fallback: if no metadata.xml mapping matched, allow direct 1-based vm -> rvMedia[vm-1]
+      if (!Object.keys(vmToMedia).length) {
+        rvMedia.forEach((obj, i) => { if (obj) vmToMedia[i + 1] = obj; });
       }
     }
 
@@ -1000,8 +1276,27 @@
 
     sheetPaths.forEach(({ name, path }) => {
       const rowMap = Object.create(null);
+      const cellMap = Object.create(null);
       bySheet[name] = rowMap;
-      sheetXmlBySheet[name] = zipText(wbFiles, path);
+      cellImagesBySheet[name] = cellMap;
+      const sXml = zipText(wbFiles, path);
+      sheetXmlBySheet[name] = sXml;
+
+      // 2b. Map RichData in-cell images (<c r="B4" ... vm="1">) from worksheet XML
+      if (sXml && Object.keys(vmToMedia).length) {
+        for (const cm of sXml.matchAll(/<c\b([^>]*\bvm=["'](\d+)["'][^>]*)>/gi)) {
+          const attrs = cm[1];
+          const vm = Number(cm[2]);
+          const refM = /\br=["']([A-Z]{1,3}\d+)["']/i.exec(attrs);
+          const obj = vmToMedia[vm];
+          if (!refM || !obj) continue;
+          const pos = XLSX.utils.decode_cell(refM[1].toUpperCase());
+          cellMap[pos.r + ':' + pos.c] = obj;
+          if (!rowMap[pos.r] || pos.c === 1) rowMap[pos.r] = obj;
+        }
+      }
+
+      // 3. Classic floating drawing anchors (xl/drawings/drawing*.xml)
       const relPath = path.replace(/\/([^/]+)$/, '/_rels/$1.rels');
       const wsRels = parseRelsXml(zipText(wbFiles, relPath), path);
       Object.values(wsRels).forEach(rel => {
@@ -1014,19 +1309,24 @@
         for (const m of drwXml.matchAll(/<(?:\w+:)?(?:twoCellAnchor|oneCellAnchor)\b[\s\S]*?<\/(?:\w+:)?(?:twoCellAnchor|oneCellAnchor)>/gi)) {
           const anchor = m[0];
           const fromBlock = (/<(?:\w+:)?from\b[\s\S]*?<\/(?:\w+:)?from>/i.exec(anchor) || [])[0] || '';
+          const colMatch = /<(?:\w+:)?col>(\d+)<\/(?:\w+:)?col>/i.exec(fromBlock);
           const rowMatch = /<(?:\w+:)?row>(\d+)<\/(?:\w+:)?row>/i.exec(fromBlock);
           const embedMatch = /<(?:\w+:)?blip\b[^>]*\b(?:\w+:)?embed=["']([^"']+)["']/i.exec(anchor);
           if (!rowMatch || !embedMatch) continue;
           const row0 = Number(rowMatch[1]);
+          const col0 = colMatch ? Number(colMatch[1]) : 1;
           const mediaRel = drwRels[embedMatch[1]];
           if (!mediaRel) continue;
           const obj = getMediaObj(mediaRel.target);
-          if (obj) rowMap[row0] = obj;
+          if (obj) {
+            if (!cellMap[row0 + ':' + col0]) cellMap[row0 + ':' + col0] = obj;
+            if (!rowMap[row0] || col0 === 1) rowMap[row0] = obj;
+          }
         }
       });
     });
 
-    return { bySheet, dispImgMap, sheetXmlBySheet };
+    return { bySheet, cellImagesBySheet, dispImgMap, sheetXmlBySheet };
   }
 
   const THAI_MONTHS = {
@@ -1538,7 +1838,7 @@
   function parseAssetsWorkbook(bytes) {
     const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     const wb = XLSX.read(u8, { type: 'array', bookFiles: true, cellFormula: true, cellNF: true });
-    const { bySheet, dispImgMap, sheetXmlBySheet } = extractWorkbookImages(wb);
+    const { bySheet, cellImagesBySheet, dispImgMap, sheetXmlBySheet } = extractWorkbookImages(wb);
     const items = [];
     let sheetTitle = '';
     let imageCount = 0;
@@ -1549,6 +1849,7 @@
       expandSharedFormulas(ws, sheetXmlBySheet[sheetName] || '');
       const grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
       const rowImages = bySheet[sheetName] || Object.create(null);
+      const cellImages = cellImagesBySheet[sheetName] || Object.create(null);
       if (!grid || !grid.length) continue;
 
       const detected = detectAssetColumns(ws, grid);
@@ -1591,11 +1892,19 @@
           normalMark = status === 'normal' ? 'check' : 'none';
         }
 
-        let imgData = rowImages[r] || null;
-        if (!imgData && cols.photo !== undefined) {
-          const photoCell = String(row[cols.photo] || '');
-          const dispMatch = /DISPIMG\(\s*["']([^"']+)["']/i.exec(photoCell);
-          if (dispMatch && dispImgMap[dispMatch[1]]) imgData = dispImgMap[dispMatch[1]];
+        const photoCol = cols.photo !== undefined ? cols.photo : 1;
+        let imgData = cellImages[r + ':' + photoCol] || rowImages[r] || null;
+        let photoFormulaUrl = '';
+        if (!imgData) {
+          const pCellObj = getWsCell(ws, r, photoCol);
+          const photoRaw = String((pCellObj && (pCellObj.f || pCellObj.v)) || row[photoCol] || '');
+          const dispMatch = /DISPIMG\(\s*["']([^"']+)["']/i.exec(photoRaw);
+          if (dispMatch && dispImgMap[dispMatch[1]]) {
+            imgData = dispImgMap[dispMatch[1]];
+          } else {
+            const imgFn = /IMAGE\(\s*["']([^"']+)["']/i.exec(photoRaw);
+            if (imgFn) photoFormulaUrl = safeUrl(imgFn[1]);
+          }
         }
         if (imgData) imageCount++;
 
@@ -1638,7 +1947,7 @@
           location: cols.location !== undefined ? String(row[cols.location] == null ? '' : row[cols.location]).trim().slice(0, 200) : '',
           status,
           normalMark,
-          imageUrl: cols.imageUrl !== undefined ? safeUrl(String(row[cols.imageUrl] == null ? '' : row[cols.imageUrl]).trim().slice(0, 2000)) : '',
+          imageUrl: imgData ? '' : (photoFormulaUrl || (cols.imageUrl !== undefined ? safeUrl(String(row[cols.imageUrl] == null ? '' : row[cols.imageUrl]).trim().slice(0, 2000)) : '')),
           total,
           rate,
           opening,
@@ -1679,7 +1988,7 @@
       const origText = btn.textContent;
       btn.textContent = 'กำลังดึงข้อมูลสินทรัพย์…';
       try {
-        const expData = await call('assetsExport', { q: $('#search').value.trim(), status: $('#statusFilter').value, location: $('#locationFilter').value, metaOnly: true });
+        const expData = await call('assetsExport', { q: $('#search').value.trim(), status: activeStatus, location: '', metaOnly: true });
         const images = Object.assign({}, expData.images || {});
         const fids = Array.isArray(expData.fids) ? expData.fids.filter(f => !images[f]) : [];
         const BATCH_SIZE = 30;
@@ -1865,12 +2174,32 @@
           }
         }
 
+        let urlImagesSaved = 0;
+        const extIds = Array.isArray(res.externalUrlIds) ? res.externalUrlIds : [];
+        if (extIds.length > 0) {
+          const EXT_BATCH = 6;
+          let doneExt = 0;
+          setImportProgress(82, 'ขั้นตอนเพิ่มเติม: กำลังดึงรูปจากคอลัมน์ลิงก์ภาพมาเก็บในระบบ 0 / ' + fmtInt.format(extIds.length) + ' รายการ…');
+          for (let i = 0; i < extIds.length; i += EXT_BATCH) {
+            const slice = extIds.slice(i, i + EXT_BATCH);
+            try {
+              const rExt = await call('assetsIngestExternalImages', slice);
+              if (rExt && rExt.saved) urlImagesSaved += Number(rExt.saved) || 0;
+            } catch (_) {}
+            doneExt += slice.length;
+            const pct = 82 + Math.round((doneExt / extIds.length) * 18);
+            btn.textContent = 'ดึงรูปจากลิงก์ ' + pct + '%';
+            setImportProgress(pct, 'กำลังดึงรูปจากลิงก์ภาพมาเก็บในระบบ ' + fmtInt.format(doneExt) + ' / ' + fmtInt.format(extIds.length) + ' รายการ (เก็บได้ ' + fmtInt.format(urlImagesSaved) + ' รูป)');
+          }
+        }
+
         setImportProgress(100, 'นำเข้าข้อมูลและรูปภาพครบถ้วน');
         $('#importDialog').close();
         setImportProgress(null);
         parsedImportItems = null;
         page = 1;
-        toast('นำเข้า Excel สำเร็จ ' + fmtInt.format(res.count) + ' รายการ พร้อมรูปภาพ ' + fmtInt.format(preparedMap.size) + ' รูป');
+        const totalImgs = preparedMap.size + urlImagesSaved;
+        toast('นำเข้า Excel สำเร็จ ' + fmtInt.format(res.count) + ' รายการ พร้อมรูปภาพ ' + fmtInt.format(totalImgs) + ' รูป');
         await load();
       } catch (err) {
         $('#importError').textContent = err.message;
@@ -1962,7 +2291,7 @@
     $('#stickerDialog').showModal();
     if (data.total > stickerPool.length) {
       try {
-        const full = await call('assetsExport', { q: $('#search').value.trim(), status: $('#statusFilter').value, location: $('#locationFilter').value, metaOnly: true });
+        const full = await call('assetsExport', { q: $('#search').value.trim(), status: activeStatus, location: '', metaOnly: true });
         if (full && Array.isArray(full.rows)) {
           stickerPool = full.rows;
           if (!preselectRows) selectedStickerIds = new Set(stickerPool.map(r => r.id));
@@ -2035,6 +2364,32 @@
   if ($('#printStickersConfirm')) $('#printStickersConfirm').addEventListener('click', printSelectedStickers);
 
   /* ==================== QR Spotlight Action Buttons ==================== */
+  if ($('#qrAssetMoreBtn')) {
+    $('#qrAssetMoreBtn').addEventListener('click', () => {
+      if (user && qrTargetRow) {
+        openDetailDialog(qrTargetRow);
+      } else {
+        qrPendingMore = true;
+        syncQrGuestMode();
+        $('#loginPanel').hidden = false;
+        $('#loginPanel').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => { if ($('#username')) $('#username').focus(); }, 120);
+      }
+    });
+  }
+  if ($('#qrBackToCardBtn')) {
+    $('#qrBackToCardBtn').addEventListener('click', () => {
+      qrPendingMore = false;
+      syncQrGuestMode();
+      $('#qrAssetCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+  if ($('#qrAssetPhoto')) {
+    $('#qrAssetPhoto').addEventListener('click', e => {
+      const z = e.target.closest('[data-zoom]');
+      if (z) showImage(z.dataset.zoom, z.dataset.name);
+    });
+  }
   if ($('#qrAssetOpenBtn')) {
     $('#qrAssetOpenBtn').addEventListener('click', () => { if (qrTargetRow && user) openForm(qrTargetRow); });
   }
@@ -2043,8 +2398,9 @@
   }
   if ($('#qrAssetClearBtn')) {
     $('#qrAssetClearBtn').addEventListener('click', () => {
-      qrRefCode = ''; qrTargetRow = null;
+      qrRefCode = ''; qrTargetRow = null; qrPendingMore = false;
       $('#qrAssetCard').hidden = true;
+      document.body.classList.remove('qr-guest-mode');
       try { history.replaceState(null, '', location.pathname); } catch (_) {}
       if (user && $('#search').value) { $('#search').value = ''; page = 1; load(); }
     });
@@ -2121,6 +2477,18 @@
       }
       return;
     }
+    const viewBtn = e.target.closest('[data-view]');
+    if (viewBtn) {
+      assetViewMode = viewBtn.dataset.view === 'table' ? 'table' : 'grid';
+      applyViewMode();
+      return;
+    }
+    const detailBtn = e.target.closest('[data-detail]');
+    if (detailBtn && data) {
+      const row = data.rows.find(r => r.id === detailBtn.dataset.detail);
+      if (row) openDetailDialog(row);
+      return;
+    }
     const stickerBtn = e.target.closest('[data-sticker]');
     if (stickerBtn && data) {
       const row = data.rows.find(r => r.id === stickerBtn.dataset.sticker);
@@ -2141,18 +2509,39 @@
       $('#imageHeading').textContent = row.name; $('#largeImage').innerHTML = '<img src="' + esc(url) + '" alt="' + esc(row.name) + '" referrerpolicy="no-referrer">'; $('#imageDialog').showModal();
     }
   });
+  const imgRpcCache = new Map();
   document.addEventListener('error', e => {
-    if (e.target.tagName !== 'IMG' || e.target.closest('.brand') || e.target.closest('.asset-sticker-head') || e.target.closest('.qr-spotlight-brand')) return;
-    const text = document.createElement('span'); text.className = 'photo-empty'; text.textContent = 'โหลดภาพไม่ได้'; e.target.replaceWith(text);
+    const img = e.target;
+    if (!img || img.tagName !== 'IMG' || img.closest('.brand') || img.closest('.asset-sticker-head') || img.closest('.qr-spotlight-brand')) return;
+    const fid = extractFid(img.getAttribute('src') || img.src || '');
+    if (fid && !img.dataset.rpcTried && token) {
+      img.dataset.rpcTried = '1';
+      const cached = imgRpcCache.get(fid);
+      if (cached) { img.src = cached; return; }
+      call('assetsExportImages', [fid]).then(res => {
+        const hit = res && res.images && res.images[fid];
+        if (hit && hit.data) {
+          const dataUrl = 'data:' + (hit.mime || 'image/jpeg') + ';base64,' + hit.data;
+          imgRpcCache.set(fid, dataUrl);
+          img.src = dataUrl;
+          return;
+        }
+        const text = document.createElement('span'); text.className = 'photo-empty'; text.textContent = 'โหลดภาพไม่ได้'; text.title = 'ไม่พบไฟล์ในระบบ (' + fid + ')'; img.replaceWith(text);
+      }).catch(() => {
+        const text = document.createElement('span'); text.className = 'photo-empty'; text.textContent = 'โหลดภาพไม่ได้'; if (img.src) text.title = 'URL: ' + img.src; img.replaceWith(text);
+      });
+      return;
+    }
+    const text = document.createElement('span'); text.className = 'photo-empty'; text.textContent = 'โหลดภาพไม่ได้'; if (img.src) text.title = 'URL: ' + img.src; img.replaceWith(text);
   }, true);
   document.querySelectorAll('dialog').forEach(d => d.addEventListener('cancel', e => { if (saving) e.preventDefault(); }));
   $('#imageUrl').addEventListener('input', () => { pendingImageData = null; clearTimeout(imageTimer); imageTimer = setTimeout(previewImage, 400); });
   $('#addAsset').addEventListener('click', () => openForm());
   $('#refresh').addEventListener('click', load);
   $('#search').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { page = 1; load(); }, 250); });
-  ['statusFilter', 'locationFilter', 'pageSize'].forEach(id => $('#' + id).addEventListener('change', () => { page = 1; load(); }));
-  $('#stats').addEventListener('click', e => { const stat = e.target.closest('[data-status]'); if (stat) { $('#statusFilter').value = stat.dataset.status; page = 1; load(); } });
-  $('#clearFilters').addEventListener('click', () => { $('#search').value = ''; $('#statusFilter').value = ''; $('#locationFilter').value = ''; page = 1; load(); });
+  $('#pageSize').addEventListener('change', () => { page = 1; load(); });
+  $('#stats').addEventListener('click', e => { const stat = e.target.closest('[data-status]'); if (stat) { activeStatus = stat.dataset.status; page = 1; load(); } });
+  $('#clearFilters').addEventListener('click', () => { $('#search').value = ''; activeStatus = ''; page = 1; load(); });
   $('#prev').addEventListener('click', () => { page--; load(); }); $('#next').addEventListener('click', () => { page++; load(); });
   $('#loginForm').addEventListener('submit', async e => {
     e.preventDefault(); $('#loginButton').disabled = true; $('#loginError').textContent = '';
@@ -2161,6 +2550,15 @@
     finally { $('#password').value = ''; $('#loginButton').disabled = false; }
   });
   $('#logout').addEventListener('click', async () => { try { await call('logout'); } catch (_) {} showLogin(); });
+  if ($('#detailStickerBtn')) $('#detailStickerBtn').addEventListener('click', () => { if (detailRowRef) { $('#assetDetailDialog').close(); openStickerDialog([detailRowRef]); } });
+  if ($('#detailEditBtn')) $('#detailEditBtn').addEventListener('click', async () => {
+    if (!detailRowRef) return;
+    const id = detailRowRef.id;
+    $('#assetDetailDialog').close();
+    try { const row = await call('assetsGet', id); openForm(row); }
+    catch (error) { toast(error.message, true); }
+  });
+  applyViewMode();
 
   // Expose helpers for testing & inspection
   if (typeof window !== 'undefined') {
