@@ -18,7 +18,7 @@
 <script src="assets/js/shared/page-url.js?v=16.2"></script>
 <base target="_top"/>
 <link href="assets/css/shared/fonts.css?v=16.2" rel="stylesheet"/>
-<link rel="stylesheet" href="assets/css/pages/settings.css?v=17.13">
+<link rel="stylesheet" href="assets/css/pages/settings.css?v=17.14">
 <link href="assets/css/shared/a11y.css?v=16.2" rel="stylesheet"/>
 <link href="assets/css/shared/app.css?v=17.3" rel="stylesheet"/>
 <link href="assets/css/pages/tv-designer.css?v=16.2" rel="stylesheet"/>
@@ -149,25 +149,39 @@
 
 <section class="stp hidden" id="st-backup" style="display:grid;gap:16px">
 <div class="card">
-<h3>ส่งออกข้อมูลทั้งหมด (Export Backup)</h3>
-<div class="muted" style="margin-bottom:12px">ดาวน์โหลดข้อมูลทั้งระบบ (ผู้ใช้, การ์ดเมนู, บาร์โค้ด, สต็อก, เช็คราคาตลาด, วันหมดอายุ, สินทรัพย์, เสียงประกาศ, แบนเนอร์ และคิวเพลง) เป็นไฟล์ <code>.json</code> เดียว ใช้สำรองข้อมูลหรือย้ายระหว่าง GitHub (Cloudflare) กับ PHP (MySQL) ได้ทันที</div>
-<label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:12px;cursor:pointer">
-<input type="checkbox" id="bkIncludeFiles" checked/> รวมไฟล์เสียงประกาศ รูปแบนเนอร์ และรูปสินทรัพย์ทั้งหมด (แนะนำสำหรับการย้ายระบบ)
+<h3>ส่งออกข้อมูลสำรอง (Export Backup)</h3>
+<div class="muted" style="margin-bottom:12px">เลือกรายการที่ต้องการดาวน์โหลดเป็นไฟล์ <code>.json</code> เดียว ใช้สำรองข้อมูลหรือย้ายระหว่าง GitHub (Cloudflare) กับ PHP (MySQL) ได้ทันที</div>
+<div class="bk-cat-box">
+<div class="bk-cat-bar">
+<strong>เลือกรายการที่จะส่งออก</strong>
+<div class="bk-cat-actions"><button type="button" class="btn ghost small" id="bkExpAll">เลือกทั้งหมด</button><button type="button" class="btn ghost small" id="bkExpNone">ล้างการเลือก</button></div>
+</div>
+<div class="bk-cat-grid" id="bkExportChecklist"></div>
+</div>
+<label style="display:flex;align-items:center;gap:8px;font-size:14px;margin:12px 0;cursor:pointer">
+<input type="checkbox" id="bkIncludeFiles" checked/> รวมไฟล์เสียงประกาศ รูปแบนเนอร์ และรูปสินทรัพย์ของรายการที่เลือก
 </label>
 <div class="addbar" style="margin-top:0">
-<button class="btn" id="bkExportBtn">ส่งออกข้อมูลทั้งหมด (.json)</button>
+<button class="btn" id="bkExportBtn">ส่งออกข้อมูลที่เลือก (.json)</button>
 </div>
 <div class="muted" id="bkExportStatus" style="margin-top:10px;font-size:13px"></div>
 </div>
 <div class="card">
-<h3>นำเข้าข้อมูลทั้งหมด (Import Backup)</h3>
-<div class="muted" style="margin-bottom:12px">เลือกไฟล์สำรอง <code>.json</code> ที่ส่งออกจากระบบ CMUCOOP SUPPORT (รองรับไฟล์จากทั้งฝั่ง GitHub/Cloudflare และ PHP/MySQL) การนำเข้าจะแทนที่ข้อมูลเดิมในฐานข้อมูลทั้งหมด</div>
+<h3>นำเข้าข้อมูลสำรอง (Import Backup)</h3>
+<div class="muted" style="margin-bottom:12px">เลือกไฟล์สำรอง <code>.json</code> แล้วติ๊กเลือกเฉพาะหมวดที่ต้องการนำเข้า (หมวดที่ไม่ได้เลือกจะคงข้อมูลเดิมไว้ ไม่ถูกลบ)</div>
 <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
 <input type="file" id="bkImportFile" accept=".json,application/json" style="max-width:340px"/>
-<button class="btn" id="bkImportBtn" disabled>นำเข้าข้อมูลทั้งหมด</button>
+<button class="btn" id="bkImportBtn" disabled>นำเข้าข้อมูลที่เลือก</button>
 </div>
 <div class="muted" id="bkImportPreview" style="margin-top:10px;font-size:13px"></div>
-<div class="muted" id="bkImportStatus" style="margin-top:6px;font-size:13px"></div>
+<div class="bk-cat-box hidden" id="bkImportBox" style="margin-top:12px">
+<div class="bk-cat-bar">
+<strong>เลือกรายการที่จะนำเข้าจากไฟล์นี้</strong>
+<div class="bk-cat-actions"><button type="button" class="btn ghost small" id="bkImpAll">เลือกทั้งหมด</button><button type="button" class="btn ghost small" id="bkImpNone">ล้างการเลือก</button></div>
+</div>
+<div class="bk-cat-grid" id="bkImportChecklist"></div>
+</div>
+<div class="muted" id="bkImportStatus" style="margin-top:8px;font-size:13px"></div>
 </div>
 </section>
 
@@ -464,7 +478,7 @@
 </div>
 <div id="toast" role="status"></div>
 <script src="assets/js/pages/user-link-qr.js?v=16.8"></script>
-<script src="assets/js/pages/settings.js?v=17.12"></script>
+<script src="assets/js/pages/settings.js?v=17.14"></script>
 <script src="assets/js/shared/a11y.js?v=16.2"></script>
 </body>
 </html>
