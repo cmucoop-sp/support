@@ -1334,26 +1334,192 @@ if (window.CMUCOOP_SYNC) {
   }, { debounce: 600 });
 }
 
-/* ----- สำรอง / ย้ายข้อมูลทั้งหมด (Export / Import ระหว่าง GitHub <-> PHP) ----- */
+/* ----- สำรอง / ย้ายข้อมูลแบบเลือกรายการได้ (Export / Import ระหว่าง GitHub <-> PHP) ----- */
 (function initFullBackupUi() {
   var expBtn = $('#bkExportBtn'), expSt = $('#bkExportStatus'), incFiles = $('#bkIncludeFiles');
+  var expList = $('#bkExportChecklist'), expAllBtn = $('#bkExpAll'), expNoneBtn = $('#bkExpNone');
   var impInput = $('#bkImportFile'), impBtn = $('#bkImportBtn'), impPrev = $('#bkImportPreview'), impSt = $('#bkImportStatus');
+  var impBox = $('#bkImportBox'), impList = $('#bkImportChecklist'), impAllBtn = $('#bkImpAll'), impNoneBtn = $('#bkImpNone');
   if (!expBtn || !impBtn) return;
+
+  var BK_CATS = [
+    { id: 'users', label: 'ผู้ใช้งานและสิทธิ์', desc: 'บัญชีผู้ใช้, สิทธิ์, ลิงก์เข้าสู่ระบบ', tables: ['users', 'user_login_links'], kvRe: /^(ADMIN_RECOVERY|CSZ:)/ },
+    { id: 'cards', label: 'การ์ดเมนูหลัก', desc: 'ลำดับการ์ด, ชื่อการ์ด, การ์ดกำหนดเอง', tables: [], kvRe: /^(CARD_|CUSTOM_CARDS|HIDDEN_CARDS)/ },
+    { id: 'barcode', label: 'บาร์โค้ดสินค้า', desc: 'รายการบาร์เดี่ยว-บาร์แพ็ค, หมวดหมู่, ชุดสำรอง', tables: ['barcode_items', 'barcode_cats', 'backups', 'barcode_backup_items', 'barcode_backup_cats'], kvRe: /^BC_/ },
+    { id: 'stock', label: 'สินค้าค้างสต็อก', desc: 'ข้อมูลสต็อก, หมวด, แท็ก, โน้ต, ประวัติ', tables: ['stock_data', 'stock_grp'], kvRe: /^(STOCK_|REV_stock)/ },
+    { id: 'market', label: 'สำรวจราคาตลาด', desc: 'ข้อมูลสำรวจและเปรียบเทียบราคา', tables: ['market_data'], kvRe: /^MARKET_/ },
+    { id: 'expiry', label: 'วันหมดอายุ', desc: 'ล็อตสินค้า, หมวดหมู่, สถานที่, ประวัติตรวจ', tables: ['expiry_lots', 'expiry_events', 'expiry_item_links', 'expiry_groups', 'expiry_locations', 'expiry_branch_groups'], kvRe: /^EXPIRY_/ },
+    { id: 'assets', label: 'ทะเบียนสินทรัพย์', desc: 'รายการสินทรัพย์, ประวัติ และรูปภาพสินทรัพย์', tables: ['asset_items', 'asset_events'], kvRe: /^ASSETS_/, hasFiles: true },
+    { id: 'sound', label: 'เสียงประกาศ', desc: 'ปุ่มเสียง, ตารางเวลา และไฟล์เสียงประกาศ', tables: ['sounds'], kvRe: /^(S1:)?(ANN_|SOUND_)/, hasFiles: true },
+    { id: 'banners', label: 'หน้าแสดงผล TV / โฆษณา', desc: 'ตั้งค่าจอ TV และรูปแบนเนอร์โฆษณา', tables: ['banners'], kvRe: /^(S1:)?(TV_|BANNER_)/, hasFiles: true },
+    { id: 'music', label: 'เพลงและคิวเพลง', desc: 'คิวเพลง, ความดัง, การตั้งค่าเพลง', tables: ['music_queue'], kvRe: /^(S1:)?MUSIC_/ },
+    { id: 'log', label: 'ประวัติการใช้งานระบบ', desc: 'บันทึกการใช้งาน (Audit Log)', tables: ['log'], kvRe: null }
+  ];
+
+  function extractFidFromUrl(url) {
+    var m = String(url || '').match(/(?:\/file\/|[?&](?:file|media)=)([a-zA-Z0-9._-]+)/);
+    return m ? m[1] : '';
+  }
+
+  function collectCatFids(catId, tables) {
+    var set = {};
+    if (catId === 'banners') {
+      (tables.banners || []).forEach(function (r) { if (r && r.id) set[String(r.id)] = true; });
+    } else if (catId === 'sound') {
+      (tables.sounds || []).forEach(function (r) { if (r && r.fid) set[String(r.fid)] = true; });
+    } else if (catId === 'assets') {
+      (tables.asset_items || []).forEach(function (r) {
+        var fid = extractFidFromUrl(r && (r.image_url || r.imageUrl));
+        if (fid) set[fid] = true;
+      });
+    }
+    return Object.keys(set);
+  }
+
+  function matchKvRow(row, cat) {
+    if (!cat.kvRe || !row) return false;
+    var k = String(row.k != null ? row.k : (row.key != null ? row.key : ''));
+    return cat.kvRe.test(k);
+  }
+
+  function countCatInTables(cat, tables, filesMap) {
+    var rows = 0;
+    cat.tables.forEach(function (t) { if (Array.isArray(tables[t])) rows += tables[t].length; });
+    if (cat.kvRe && Array.isArray(tables.kv)) {
+      tables.kv.forEach(function (r) { if (matchKvRow(r, cat)) rows++; });
+    }
+    var fCount = 0;
+    if (cat.hasFiles) {
+      var fids = collectCatFids(cat.id, tables);
+      if (filesMap) {
+        fids.forEach(function (fid) { if (filesMap[fid]) fCount++; });
+      } else {
+        fCount = fids.length;
+      }
+    }
+    return { rows: rows, files: fCount };
+  }
+
+  function buildFilteredPayload(srcTables, srcFiles, selectedIds) {
+    var selSet = {};
+    selectedIds.forEach(function (id) { selSet[id] = true; });
+    var allSelected = BK_CATS.every(function (c) { return !!selSet[c.id]; });
+    var outTables = {};
+    var outFiles = {};
+    if (allSelected) {
+      Object.keys(srcTables || {}).forEach(function (t) { outTables[t] = srcTables[t]; });
+      Object.keys(srcFiles || {}).forEach(function (fid) { outFiles[fid] = srcFiles[fid]; });
+      return { tables: outTables, files: outFiles, partial: false, fids: Object.keys(outFiles) };
+    }
+    var selectedCats = BK_CATS.filter(function (c) { return !!selSet[c.id]; });
+    selectedCats.forEach(function (cat) {
+      cat.tables.forEach(function (t) {
+        if (Array.isArray(srcTables[t])) outTables[t] = srcTables[t];
+      });
+    });
+    if (Array.isArray(srcTables.kv)) {
+      var kvRows = srcTables.kv.filter(function (r) {
+        return selectedCats.some(function (cat) { return matchKvRow(r, cat); });
+      });
+      if (kvRows.length) outTables.kv = kvRows;
+    }
+    if (Array.isArray(srcTables.kv_chunks)) {
+      var kvcRows = srcTables.kv_chunks.filter(function (r) {
+        return selectedCats.some(function (cat) { return matchKvRow(r, cat); });
+      });
+      if (kvcRows.length) outTables.kv_chunks = kvcRows;
+    }
+    var fidSet = {};
+    selectedCats.forEach(function (cat) {
+      if (!cat.hasFiles) return;
+      collectCatFids(cat.id, srcTables).forEach(function (fid) { fidSet[fid] = true; });
+    });
+    var fids = Object.keys(fidSet);
+    if (srcFiles) {
+      fids.forEach(function (fid) { if (srcFiles[fid]) outFiles[fid] = srcFiles[fid]; });
+    }
+    return { tables: outTables, files: outFiles, partial: true, fids: fids };
+  }
+
+  function getSelectedIds(container) {
+    if (!container) return BK_CATS.map(function (c) { return c.id; });
+    var out = [];
+    container.querySelectorAll('input[type=checkbox][data-bk-cat]:checked').forEach(function (cb) {
+      out.push(cb.dataset.bkCat);
+    });
+    return out;
+  }
+
+  function renderExportChecklist() {
+    if (!expList) return;
+    expList.innerHTML = BK_CATS.map(function (c) {
+      return '<label class="bk-cat-item"><input type="checkbox" data-bk-cat="' + esc(c.id) + '" checked/><span class="bk-cat-meta"><span class="bk-cat-name">' + esc(c.label) + '</span><span class="bk-cat-sub">' + esc(c.desc) + '</span></span></label>';
+    }).join('');
+  }
+  renderExportChecklist();
+
+  if (expAllBtn) expAllBtn.addEventListener('click', function () {
+    expList.querySelectorAll('input[type=checkbox]').forEach(function (cb) { cb.checked = true; });
+  });
+  if (expNoneBtn) expNoneBtn.addEventListener('click', function () {
+    expList.querySelectorAll('input[type=checkbox]').forEach(function (cb) { cb.checked = false; });
+  });
+
   var parsedBackup = null;
+
+  function updateImpBtnState() {
+    if (!parsedBackup) { impBtn.disabled = true; return; }
+    var sel = getSelectedIds(impList);
+    impBtn.disabled = sel.length === 0;
+    impBtn.textContent = sel.length === BK_CATS.length ? 'นำเข้าข้อมูลทั้งหมด' : 'นำเข้าข้อมูลที่เลือก (' + sel.length + ' หมวด)';
+  }
+
+  function renderImportChecklist(obj) {
+    if (!impList || !impBox) return;
+    var tables = obj.tables || {};
+    var filesMap = obj.files && typeof obj.files === 'object' ? obj.files : {};
+    impList.innerHTML = BK_CATS.map(function (c) {
+      var cnt = countCatInTables(c, tables, filesMap);
+      var hasData = cnt.rows > 0 || cnt.files > 0;
+      var sub = hasData
+        ? cnt.rows.toLocaleString('th-TH') + ' รายการ' + (cnt.files ? ' · ' + cnt.files.toLocaleString('th-TH') + ' ไฟล์สื่อ' : '')
+        : 'ไม่มีข้อมูลในไฟล์สำรองนี้';
+      return '<label class="bk-cat-item' + (hasData ? '' : ' is-empty') + '"><input type="checkbox" data-bk-cat="' + esc(c.id) + '"' + (hasData ? ' checked' : ' disabled') + '/><span class="bk-cat-meta"><span class="bk-cat-name">' + esc(c.label) + '</span><span class="bk-cat-sub">' + esc(sub) + '</span></span></label>';
+    }).join('');
+    impBox.classList.remove('hidden');
+    impList.querySelectorAll('input[type=checkbox]').forEach(function (cb) {
+      cb.addEventListener('change', updateImpBtnState);
+    });
+    updateImpBtnState();
+  }
+
+  if (impAllBtn) impAllBtn.addEventListener('click', function () {
+    impList.querySelectorAll('input[type=checkbox]:not(:disabled)').forEach(function (cb) { cb.checked = true; });
+    updateImpBtnState();
+  });
+  if (impNoneBtn) impNoneBtn.addEventListener('click', function () {
+    impList.querySelectorAll('input[type=checkbox]:not(:disabled)').forEach(function (cb) { cb.checked = false; });
+    updateImpBtnState();
+  });
 
   expBtn.addEventListener('click', async function () {
     if (!S.me || S.me.role !== 'admin') return;
+    var selIds = getSelectedIds(expList);
+    if (!selIds.length) { toast('กรุณาเลือกอย่างน้อย 1 รายการที่จะส่งออก', true); return; }
     expBtn.disabled = true;
-    expSt.textContent = 'กำลังดึงข้อมูลตารางทั้งหมดจากฐานข้อมูล…';
+    expSt.textContent = 'กำลังดึงข้อมูลจากฐานข้อมูล…';
     try {
       var data = await call('exportAllData');
+      var allTables = data.tables || {};
+      var filtered = buildFilteredPayload(allTables, null, selIds);
+      var allFids = Array.isArray(data.fileIds) ? data.fileIds : [];
+      var targetFids = filtered.partial ? filtered.fids : allFids;
       var files = {};
-      var fids = Array.isArray(data.fileIds) ? data.fileIds : [];
-      if (incFiles && incFiles.checked && fids.length) {
-        for (var i = 0; i < fids.length; i++) {
-          expSt.textContent = 'กำลังส่งออกไฟล์สื่อ ' + (i + 1) + ' / ' + fids.length + '…';
+      if (incFiles && incFiles.checked && targetFids.length) {
+        for (var i = 0; i < targetFids.length; i++) {
+          expSt.textContent = 'กำลังส่งออกไฟล์สื่อ ' + (i + 1) + ' / ' + targetFids.length + '…';
           try {
-            var f = await call('exportFileChunk', fids[i]);
+            var f = await call('exportFileChunk', targetFids[i]);
             if (f && f.b64) files[f.fid] = { mime: f.mime, b64: f.b64 };
           } catch (_) {}
         }
@@ -1363,13 +1529,14 @@ if (window.CMUCOOP_SYNC) {
         runtime: data.runtime || 'unknown',
         exportedAt: data.exportedAt || Date.now(),
         exportedBy: data.exportedBy || (S.me ? S.me.name : ''),
-        tables: data.tables || {},
+        selectedCategories: selIds,
+        tables: filtered.tables,
         files: files
       };
       var blob = new Blob([JSON.stringify(bundle)], { type: 'application/json;charset=utf-8' });
       var d = new Date();
       var stamp = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-      var fname = 'cmucoop-backup-' + stamp + '.json';
+      var fname = (filtered.partial ? 'cmucoop-backup-partial-' : 'cmucoop-backup-') + stamp + '.json';
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = fname;
@@ -1378,8 +1545,8 @@ if (window.CMUCOOP_SYNC) {
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
       var rowSum = Object.keys(bundle.tables).reduce(function (acc, k) { return acc + (Array.isArray(bundle.tables[k]) ? bundle.tables[k].length : 0); }, 0);
       var fCount = Object.keys(files).length;
-      expSt.textContent = 'ส่งออกเรียบร้อยแล้ว: ' + fname + ' (' + rowSum.toLocaleString('th-TH') + ' แถว · ' + fCount + ' ไฟล์สื่อ)';
-      toast('ส่งออกข้อมูลทั้งหมดเรียบร้อยแล้ว');
+      expSt.textContent = 'ส่งออกเรียบร้อยแล้ว: ' + fname + ' (' + selIds.length + ' หมวด · ' + rowSum.toLocaleString('th-TH') + ' แถว · ' + fCount + ' ไฟล์สื่อ)';
+      toast('ส่งออกข้อมูลสำรองเรียบร้อยแล้ว');
     } catch (e) {
       expSt.textContent = 'ส่งออกไม่สำเร็จ: ' + e.message;
       toast(e.message, true);
@@ -1392,6 +1559,7 @@ if (window.CMUCOOP_SYNC) {
     parsedBackup = null;
     impBtn.disabled = true;
     impSt.textContent = '';
+    if (impBox) impBox.classList.add('hidden');
     var file = impInput.files && impInput.files[0];
     if (!file) { impPrev.textContent = ''; return; }
     impPrev.textContent = 'กำลังอ่านไฟล์สำรอง…';
@@ -1406,8 +1574,8 @@ if (window.CMUCOOP_SYNC) {
         var rowSum = Object.keys(obj.tables).reduce(function (acc, k) { return acc + (Array.isArray(obj.tables[k]) ? obj.tables[k].length : 0); }, 0);
         var fCount = obj.files ? Object.keys(obj.files).length : 0;
         var dt = obj.exportedAt ? new Date(obj.exportedAt).toLocaleString('th-TH') : '-';
-        impPrev.textContent = 'พร้อมนำเข้า · ต้นทาง: ' + (obj.runtime || '-') + ' · ส่งออกเมื่อ: ' + dt + ' · ' + rowSum.toLocaleString('th-TH') + ' แถว · ' + fCount + ' ไฟล์สื่อ';
-        impBtn.disabled = false;
+        impPrev.textContent = 'ต้นทาง: ' + (obj.runtime || '-') + ' · ส่งออกเมื่อ: ' + dt + ' · รวมในไฟล์ ' + rowSum.toLocaleString('th-TH') + ' แถว · ' + fCount + ' ไฟล์สื่อ';
+        renderImportChecklist(obj);
       } catch (e) {
         impPrev.textContent = 'อ่านไฟล์ไม่สำเร็จ: ' + e.message;
       }
@@ -1417,17 +1585,27 @@ if (window.CMUCOOP_SYNC) {
 
   impBtn.addEventListener('click', async function () {
     if (!parsedBackup || !S.me || S.me.role !== 'admin') return;
-    if (!confirm('ยืนยันการนำเข้าข้อมูลทั้งหมด? ข้อมูลเดิมในฐานข้อมูลปัจจุบันจะถูกแทนที่ด้วยข้อมูลจากไฟล์สำรองนี้')) return;
+    var selIds = getSelectedIds(impList);
+    if (!selIds.length) { toast('กรุณาเลือกอย่างน้อย 1 รายการที่จะนำเข้า', true); return; }
+    var selLabels = BK_CATS.filter(function (c) { return selIds.indexOf(c.id) >= 0; }).map(function (c) { return c.label; });
+    var isFull = selIds.length === BK_CATS.length;
+    var msg = isFull
+      ? 'ยืนยันการนำเข้าข้อมูลทั้งหมด? ข้อมูลเดิมในฐานข้อมูลปัจจุบันจะถูกแทนที่ด้วยข้อมูลจากไฟล์สำรองนี้'
+      : 'ยืนยันการนำเข้าเฉพาะหมวดที่เลือก (' + selLabels.length + ' หมวด)?\n\n• ' + selLabels.join('\n• ') + '\n\n(หมวดอื่นที่ไม่ได้เลือกจะคงข้อมูลเดิมไว้ ไม่ถูกลบ)';
+    if (!confirm(msg)) return;
     impBtn.disabled = true;
-    impSt.textContent = 'กำลังนำเข้าตารางข้อมูลทั้งหมด…';
+    impSt.textContent = 'กำลังนำเข้าตารางข้อมูลที่เลือก…';
     try {
+      var filtered = buildFilteredPayload(parsedBackup.tables || {}, parsedBackup.files || {}, selIds);
       var res = await call('importAllData', {
         format: parsedBackup.format,
         runtime: parsedBackup.runtime,
         exportedAt: parsedBackup.exportedAt,
-        tables: parsedBackup.tables
+        partial: filtered.partial,
+        selectedLabels: selLabels,
+        tables: filtered.tables
       });
-      var files = parsedBackup.files && typeof parsedBackup.files === 'object' ? parsedBackup.files : {};
+      var files = filtered.files && typeof filtered.files === 'object' ? filtered.files : {};
       var fids = Object.keys(files);
       for (var i = 0; i < fids.length; i++) {
         var fid = fids[i], f = files[fid];
@@ -1435,13 +1613,13 @@ if (window.CMUCOOP_SYNC) {
         impSt.textContent = 'กำลังนำเข้าไฟล์สื่อ ' + (i + 1) + ' / ' + fids.length + '…';
         await call('importFileChunk', fid, f.mime || 'application/octet-stream', f.b64);
       }
-      impSt.textContent = 'นำเข้าข้อมูลทั้งหมดเรียบร้อยแล้ว (' + (res.importedRows || 0).toLocaleString('th-TH') + ' แถว · ' + fids.length + ' ไฟล์สื่อ) — กำลังรีเฟรชหน้า…';
-      toast('นำเข้าข้อมูลทั้งหมดเรียบร้อยแล้ว');
+      impSt.textContent = 'นำเข้าข้อมูลเรียบร้อยแล้ว (' + selLabels.length + ' หมวด · ' + (res.importedRows || 0).toLocaleString('th-TH') + ' แถว · ' + fids.length + ' ไฟล์สื่อ) — กำลังรีเฟรชหน้า…';
+      toast('นำเข้าข้อมูลที่เลือกเรียบร้อยแล้ว');
       setTimeout(function () { location.reload(); }, 1200);
     } catch (e) {
       impSt.textContent = 'นำเข้าไม่สำเร็จ: ' + e.message;
       toast(e.message, true);
-      impBtn.disabled = false;
+      updateImpBtnState();
     }
   });
 })();

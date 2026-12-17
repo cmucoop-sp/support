@@ -76,6 +76,8 @@
 .akpi-sub{font-size:11.5px;color:#71717a;line-height:1.4}
 .akpi.danger{border-color:#fecaca;background:#fef2f2}
 .akpi.danger .akpi-val{color:#b91c1c}
+.akpi.warn{border-color:#fde68a;background:#fffbeb}
+.akpi.warn .akpi-val{color:#b45309}
 .akpi.ok{border-color:#bbf7d0;background:#f0fdf4}
 .akpi.ok .akpi-val{color:#15803d}
 .akpi-bar{height:6px;border-radius:3px;background:#e4e4e7;overflow:hidden;margin-top:4px}

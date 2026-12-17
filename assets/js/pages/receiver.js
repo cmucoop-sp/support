@@ -50,6 +50,7 @@ var notifyEnabled = false;
 try { notifyEnabled = localStorage.getItem(NOTIFY_KEY) !== '0'; } catch (_) { notifyEnabled = true; }
 
 function buildSilentWavUrl() {
+  /* สร้างคลื่นความถี่ต่ำมาก (20Hz) ระดับเบามากจนหูคนไม่ได้ยิน แต่ Chrome นับว่าเป็นแท็บที่เล่นเสียงอยู่จริง จึงไม่หยุดแท็บตอนพับจอ */
   var sampleRate = 8000, numSamples = 8000;
   var buf = new ArrayBuffer(44 + numSamples * 2);
   var view = new DataView(buf);
@@ -58,7 +59,19 @@ function buildSilentWavUrl() {
   ws(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
   view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
   ws(36, 'data'); view.setUint32(40, numSamples * 2, true);
+  for (var i = 0; i < numSamples; i++) {
+    var s = Math.round(Math.sin((2 * Math.PI * 20 * i) / sampleRate) * 28);
+    view.setInt16(44 + i * 2, s, true);
+  }
   return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+/* ถือ Web Lock ค้างไว้เพื่อป้องกัน Chrome แช่แข็ง (Freeze/Discard) แท็บนี้เมื่อพับหน้าจอ */
+if (navigator.locks && typeof navigator.locks.request === 'function') {
+  try {
+    navigator.locks.request('cmucoop-receiver-active-' + RECV_BRANCH, function () {
+      return new Promise(function () {});
+    }).catch(function () {});
+  } catch (_) {}
 }
 
 function updateKeepAliveUi() {
@@ -66,7 +79,8 @@ function updateKeepAliveUi() {
   if (!btn || !txt) return;
   btn.classList.toggle('is-on', keepAliveActive);
   btn.classList.toggle('is-warn', !keepAliveActive);
-  txt.textContent = keepAliveActive ? 'ทำงานต่อเนื่อง: เปิดอยู่ (กันพับจอตัด)' : 'แตะเพื่อเปิดโหมดกันตัดเมื่อพับจอ';
+  txt.textContent = 'ทำงานต่อเนื่อง';
+  btn.title = keepAliveActive ? 'ทำงานต่อเนื่อง: เปิดอยู่ (กันพับจอตัด)' : 'แตะเพื่อเปิดโหมดทำงานต่อเนื่อง';
 }
 
 function startSilentKeepAlive() {
@@ -75,7 +89,7 @@ function startSilentKeepAlive() {
     if (!keepAliveAudio) {
       keepAliveAudio = new Audio(buildSilentWavUrl());
       keepAliveAudio.loop = true;
-      keepAliveAudio.volume = 0.001;
+      keepAliveAudio.volume = 0.04;
       keepAliveAudio.setAttribute('playsinline', '');
       keepAliveAudio.addEventListener('pause', function () {
         if (keepAliveActive) {
@@ -552,56 +566,11 @@ function checkInternalSchedule() {
   try { google.script.run.withFailureHandler(function () {}).soundScheduleLog(cur, key, logKind + (loops > 1 ? ' · วน ' + loops + ' รอบ' : ''), isPlayingBusy); } catch (e) {}
   triggerAnnouncement(it.id, true, it.label, loops, 0);
 }
-/* ใช้ Web Worker จับเวลาทุก 1 วินาที เพื่อไม่ให้เบราว์เซอร์ลดความถี่ตอนพับหน้าจอ */
-(function startBgTicker() {
-  var started = false;
-  try {
-    var wCode = 'setInterval(function(){postMessage(1);},1000);';
-    var w = new Worker(URL.createObjectURL(new Blob([wCode], { type: 'application/javascript' })));
-    var tickCount = 0;
-    w.onmessage = function () {
-      checkInternalSchedule();
-      tickCount++;
-      if (tickCount % 15 === 0 && typeof client !== 'undefined' && client && !client.connected) {
-        try { client.reconnect(); } catch (_) {}
-      }
-    };
-    started = true;
-  } catch (_) {}
-  if (!started) setInterval(checkInternalSchedule, 1000);
-})();
+/* ---------- รับสัญญาณ MQTT (สร้างการเชื่อมต่อใหม่ได้สะอาด ไม่ค้าง ERROR ตอนพับหน้าจอ) ---------- */
+var client = null, mqttDownSince = 0, lastMqttActivity = Date.now(), lastMqttReset = 0;
 
-document.addEventListener('visibilitychange', function () {
-  if (document.visibilityState === 'visible') {
-    requestWakeLock();
-    if (keepAliveActive) startSilentKeepAlive();
-  }
-  if (typeof client !== 'undefined' && client && !client.connected) {
-    try { client.reconnect(); } catch (_) {}
-  }
-});
-window.addEventListener('online', function () {
-  if (typeof client !== 'undefined' && client && !client.connected) {
-    try { client.reconnect(); } catch (_) {}
-  }
-  loadCfg(false);
-});
-
-/* ---------- รับสัญญาณ MQTT ---------- */
-var client = mqtt.connect('wss://broker.hivemq.com:8884/mqtt', {
-  keepalive: 25,
-  reconnectPeriod: 2000,
-  connectTimeout: 10000,
-  clean: true
-});
-client.on('connect', function () {
-  st.mqtt = true; st.mqttErr = false; render();
-  client.subscribe(topicFile); client.subscribe(topicSpeech); client.subscribe(topicMusic);
-});
-client.on('close', function () { st.mqtt = false; render(); });
-client.on('offline', function () { st.mqtt = false; render(); });
-client.on('error', function () { st.mqttErr = true; render(); });
-client.on('message', function (topic, message) {
+function onMqttMessage(topic, message) {
+  lastMqttActivity = Date.now();
   if (topic === topicMusic) { musicTick(); return; }
   if (!CFGD) return;
   try {
@@ -615,11 +584,137 @@ client.on('message', function (topic, message) {
       triggerStaffCall(p);
     }
   } catch (e) { console.error('Payload parse error:', e); }
-});
+}
 
-/* ---------- เริ่มต้น: โหลดการตั้งค่า และตรวจการเปลี่ยนแปลงทุก 60 วินาที ---------- */
+function connectMqtt(forceNew) {
+  var now = Date.now();
+  if (!forceNew && client && client.connected) return;
+  if (forceNew && now - lastMqttReset < 3000) return;
+  lastMqttReset = now;
+  if (client) {
+    var old = client;
+    client = null;
+    try { if (old.removeAllListeners) old.removeAllListeners(); } catch (_) {}
+    try { old.end(true); } catch (_) {}
+  }
+  st.mqtt = false;
+  st.mqttErr = false;
+  if (!mqttDownSince) mqttDownSince = now;
+  render();
+  var c = mqtt.connect('wss://broker.hivemq.com:8884/mqtt', {
+    keepalive: 25,
+    reconnectPeriod: 3000,
+    connectTimeout: 10000,
+    clean: true
+  });
+  client = c;
+  c.on('connect', function () {
+    if (client !== c) return;
+    lastMqttActivity = Date.now();
+    mqttDownSince = 0;
+    st.mqtt = true; st.mqttErr = false; render();
+    c.subscribe(topicFile); c.subscribe(topicSpeech); c.subscribe(topicMusic);
+  });
+  c.on('packetsend', function () { if (client === c) lastMqttActivity = Date.now(); });
+  c.on('packetreceive', function () { if (client === c) lastMqttActivity = Date.now(); });
+  c.on('reconnect', function () {
+    if (client !== c) return;
+    st.mqttErr = false; render();
+  });
+  c.on('close', function () {
+    if (client !== c) return;
+    st.mqtt = false;
+    if (!mqttDownSince) mqttDownSince = Date.now();
+    render();
+  });
+  c.on('offline', function () {
+    if (client !== c) return;
+    st.mqtt = false;
+    if (!mqttDownSince) mqttDownSince = Date.now();
+    render();
+  });
+  c.on('error', function () {
+    if (client !== c) return;
+    /* ไม่ขึ้น ERROR ทันทีเมื่อเน็ตสะดุดหรือพับหน้าจอ ปล่อยให้ระบบต่อใหม่อัตโนมัติก่อน */
+    if (!mqttDownSince) mqttDownSince = Date.now();
+  });
+  c.on('message', function (topic, message) {
+    if (client !== c) return;
+    onMqttMessage(topic, message);
+  });
+}
+
+function checkMqttHealth() {
+  var now = Date.now();
+  if (!client || !client.connected || !st.mqtt) {
+    if (!mqttDownSince) mqttDownSince = now;
+    var downMs = now - mqttDownSince;
+    if (downMs >= 45000 && !st.mqttErr) {
+      st.mqttErr = true;
+      render();
+    }
+    if (downMs >= 18000 && now - lastMqttReset >= 18000) {
+      connectMqtt(true);
+    }
+  } else if (now - lastMqttActivity > 75000) {
+    /* WebSocket ค้างหลังเครื่องพัก/พับจอ — รีเซ็ตการเชื่อมต่อใหม่ทันที */
+    connectMqtt(true);
+  }
+}
+
+/* ใช้ Web Worker จับเวลาทุก 1 วินาที เพื่อไม่ให้เบราว์เซอร์ลดความถี่ตอนพับหน้าจอ */
+(function startBgTicker() {
+  var started = false, tickCount = 0;
+  function onTick() {
+    checkInternalSchedule();
+    tickCount++;
+    if (tickCount % 5 === 0) { checkMqttHealth(); musicTick(); }
+    if (tickCount % 60 === 0) loadCfg(false);
+  }
+  try {
+    var wCode = 'setInterval(function(){postMessage(1);},1000);';
+    var w = new Worker(URL.createObjectURL(new Blob([wCode], { type: 'application/javascript' })));
+    w.onmessage = onTick;
+    started = true;
+  } catch (_) {}
+  if (!started) setInterval(onTick, 1000);
+})();
+
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'visible') {
+    requestWakeLock();
+    if (keepAliveActive) startSilentKeepAlive();
+    var now = Date.now();
+    if (!client || !client.connected || !st.mqtt || (now - lastMqttActivity > 45000)) {
+      mqttDownSince = 0;
+      connectMqtt(true);
+    }
+    if (!lastCheck || (now - lastCheck.getTime() > 45000)) {
+      loadCfg(false);
+    }
+  }
+});
+window.addEventListener('online', function () {
+  mqttDownSince = 0;
+  connectMqtt(true);
+  loadCfg(false);
+});
+if ($('#state')) {
+  $('#state').style.cursor = 'pointer';
+  $('#state').title = 'คลิกเพื่อเชื่อมต่อใหม่ทันที';
+  $('#state').addEventListener('click', function () {
+    startSilentKeepAlive();
+    if (!st.mqtt || st.mqttErr || st.cfgErr) {
+      mqttDownSince = 0;
+      connectMqtt(true);
+      loadCfg(false);
+    }
+  });
+}
+
+/* ---------- เริ่มต้น: เชื่อมต่อ MQTT และโหลดการตั้งค่า ---------- */
+connectMqtt(false);
 loadCfg(true);
-setInterval(function () { loadCfg(false); }, 60000);
 
 if (window.CMUCOOP_SYNC) {
   window.CMUCOOP_SYNC.on('sound', function () { loadCfg(false); }, {

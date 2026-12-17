@@ -367,7 +367,7 @@
       finally { button.disabled = false; }
       return;
     }
-    if (action === 'closed' && !confirm('ยืนยันตรวจสอบจุดวางแล้ว ' + row.lot + ' (' + row.name + ')?\nล็อตอื่นยังแจ้งเตือนตามเดิม และล็อตนี้ยังดูประวัติหรือเปิดอีกครั้งได้')) return;
+    if (action === 'closed' && !confirm('ยืนยันว่าไม่พบสินค้าล็อตนี้บนจุดวางแล้ว ' + row.lot + ' (' + row.name + ')?\nหากยังมีสินค้าอยู่บนจุดวางให้กดยกเลิก (ล็อตที่กดแล้วสามารถดูย้อนหลังหรือเปิดอีกครั้งได้)')) return;
     button.disabled = true;
     try { await call('expirySetStatus', row.id, row.version, action); toast(action === 'closed' ? 'ทำเครื่องหมายตรวจสอบจุดวางแล้ว: ' + row.lot : 'เปิดแจ้งเตือนอีกครั้งแล้ว'); await load(); }
     catch (e) { toast(e.message, true); await load(true); }
@@ -503,12 +503,22 @@
     }
   }
 
+  function analyticsStateText(state) {
+    if (state === 'open') return 'ยังมีสินค้าบนจุดวาง';
+    if (state === 'closed') return 'ไม่มีสินค้าแล้ว (กดตรวจแล้ว)';
+    return 'ทุกสถานะ (ไม่รวมหมดอายุที่ตรวจแล้ว)';
+  }
+
   function computeAnalytics() {
     const branch = $('#analyticsBranch') ? $('#analyticsBranch').value : '';
-    const state = $('#analyticsState') ? $('#analyticsState').value : 'all';
+    const state = $('#analyticsState') ? $('#analyticsState').value : 'open';
     const monthsCount = Number($('#analyticsMonths') ? $('#analyticsMonths').value : 12) || 12;
 
-    const branchRows = analyticsRows.filter(r => !branch || r.branch === branch);
+    const rawBranchRows = analyticsRows.filter(r => !branch || r.branch === branch);
+    // รายการที่หมดอายุแล้วและกดตรวจสอบจุดวางแล้ว (ไม่มีสินค้าแล้ว) จะไม่นำมาวิเคราะห์
+    const excludedExpiredClosed = rawBranchRows.filter(r => r.status === 'closed' && r.days < 0).length;
+    const branchRows = rawBranchRows.filter(r => !(r.status === 'closed' && r.days < 0));
+
     const filtered = branchRows.filter(r => {
       if (state === 'open') return r.status !== 'closed';
       if (state === 'closed') return r.status === 'closed';
@@ -517,12 +527,16 @@
 
     const openTotal = branchRows.filter(r => r.status !== 'closed').length;
     const closedTotal = branchRows.filter(r => r.status === 'closed').length;
-    const branchTotal = branchRows.length;
-    const checkRate = branchTotal > 0 ? (closedTotal / branchTotal) * 100 : 0;
+    const openInFilter = filtered.filter(r => r.status !== 'closed').length;
+    const closedInFilter = filtered.filter(r => r.status === 'closed').length;
 
     const expiredCount = filtered.filter(r => r.days < 0).length;
     const within30Count = filtered.filter(r => r.days >= 0 && r.days <= 30).length;
     const urgent30Count = expiredCount + within30Count;
+
+    const d31to60Count = filtered.filter(r => r.days >= 31 && r.days <= 60).length;
+    const d61to90Count = filtered.filter(r => r.days >= 61 && r.days <= 90).length;
+    const warn31to90Count = d31to60Count + d61to90Count;
 
     let qtySum = 0, qtyItems = 0;
     for (const r of filtered) {
@@ -566,8 +580,9 @@
     return {
       branch, state, monthsCount, today,
       filtered,
-      openTotal, closedTotal, branchTotal, checkRate,
+      openTotal, closedTotal, openInFilter, closedInFilter, excludedExpiredClosed,
       expiredCount, within30Count, urgent30Count,
+      d31to60Count, d61to90Count, warn31to90Count,
       qtySum, qtyItems,
       series, overdue, beyond, lastYm
     };
@@ -575,14 +590,22 @@
 
   function renderAnalytics() {
     const m = computeAnalytics();
-    const stateLabel = m.state === 'open' ? 'รอตรวจสอบจุดวาง' : m.state === 'closed' ? 'ตรวจสอบจุดวางแล้ว' : 'ทุกสถานะ';
+    const stateLabel = analyticsStateText(m.state);
     const branchLabel = m.branch || 'ทุกสาขา';
-    $('#analyticsStatus').textContent = 'ข้อมูล ณ ' + time(analyticsLoadedAt || Date.now()) + ' · ' + branchLabel + ' · ' + stateLabel + ' (' + numFmt.format(m.filtered.length) + ' รายการ)';
+    const exclNote = m.excludedExpiredClosed > 0
+      ? ' · ไม่รวมหมดอายุที่ตรวจแล้ว ' + numFmt.format(m.excludedExpiredClosed) + ' รายการ'
+      : '';
+    $('#analyticsStatus').textContent = 'ข้อมูล ณ ' + time(analyticsLoadedAt || Date.now()) + ' · ' + branchLabel + ' · ' + stateLabel + ' (' + numFmt.format(m.filtered.length) + ' รายการ)' + exclNote;
+
+    const kpi1Title = m.state === 'open' ? 'ยังมีสินค้าบนจุดวาง' : m.state === 'closed' ? 'ไม่มีสินค้าแล้ว (ยังไม่หมดอายุ)' : 'รายการตามตัวกรอง';
+    const kpi1Sub = m.state === 'open'
+      ? 'เฉพาะล็อตที่ยังไม่ได้กดตรวจสอบจุดวาง'
+      : 'ยังมีบนจุดวาง ' + numFmt.format(m.openInFilter) + ' · ไม่มีสินค้าแล้ว ' + numFmt.format(m.closedInFilter);
 
     $('#analyticsKpis').innerHTML =
-      '<div class="akpi"><span class="akpi-label">รายการตามตัวกรอง</span><strong class="akpi-val">' + numFmt.format(m.filtered.length) + '</strong><span class="akpi-sub">รอตรวจ ' + numFmt.format(m.filtered.filter(r => r.status !== 'closed').length) + ' · ตรวจแล้ว ' + numFmt.format(m.filtered.filter(r => r.status === 'closed').length) + '</span></div>' +
+      '<div class="akpi"><span class="akpi-label">' + kpi1Title + '</span><strong class="akpi-val">' + numFmt.format(m.filtered.length) + '</strong><span class="akpi-sub">' + kpi1Sub + '</span></div>' +
       '<div class="akpi' + (m.urgent30Count > 0 ? ' danger' : '') + '"><span class="akpi-label">เร่งด่วน (≤ 30 วัน)</span><strong class="akpi-val">' + numFmt.format(m.urgent30Count) + '</strong><span class="akpi-sub">หมดอายุแล้ว ' + numFmt.format(m.expiredCount) + ' · ภายใน 30 วัน ' + numFmt.format(m.within30Count) + '</span></div>' +
-      '<div class="akpi' + (m.checkRate >= 80 && m.branchTotal > 0 ? ' ok' : '') + '"><span class="akpi-label">อัตราตรวจสอบจุดวาง</span><strong class="akpi-val">' + m.checkRate.toFixed(1) + '%</strong><div class="akpi-bar"><span style="width:' + Math.min(100, Math.round(m.checkRate)) + '%"></span></div><span class="akpi-sub">ตรวจแล้ว ' + numFmt.format(m.closedTotal) + ' / ' + numFmt.format(m.branchTotal) + ' รายการ</span></div>' +
+      '<div class="akpi' + (m.warn31to90Count > 0 ? ' warn' : '') + '"><span class="akpi-label">ใกล้หมดอายุ (31–90 วัน)</span><strong class="akpi-val">' + numFmt.format(m.warn31to90Count) + '</strong><span class="akpi-sub">31–60 วัน ' + numFmt.format(m.d31to60Count) + ' · 61–90 วัน ' + numFmt.format(m.d61to90Count) + '</span></div>' +
       '<div class="akpi"><span class="akpi-label">ยอดรวมจำนวนสินค้า</span><strong class="akpi-val">' + numFmt.format(m.qtySum) + '</strong><span class="akpi-sub">จาก ' + numFmt.format(m.qtyItems) + ' รายการที่ระบุจำนวน</span></div>';
 
     const maxVal = Math.max(1, ...m.series.map(s => s.total));
@@ -590,7 +613,7 @@
     $('#analyticsChart').innerHTML = m.series.map(s => {
       const pct = s.total > 0 ? Math.max(6, Math.round((s.total / maxVal) * 100)) : 2;
       const cls = s.total === 0 ? 'zero' : (s.key === 'overdue' ? 'overdue' : '');
-      const title = s.label + ': ' + s.total + ' ล็อต (รอตรวจ ' + s.open + ', ตรวจแล้ว ' + s.closed + (s.qty > 0 ? ', รวม ' + numFmt.format(s.qty) + ' ชิ้น' : '') + ')';
+      const title = s.label + ': ' + s.total + ' ล็อต (ยังมีบนจุดวาง ' + s.open + ', ไม่มีสินค้าแล้ว ' + s.closed + (s.qty > 0 ? ', รวม ' + numFmt.format(s.qty) + ' ชิ้น' : '') + ')';
       return '<div class="achart-col" title="' + esc(title) + '">' +
         '<span class="achart-count">' + (s.total > 0 ? numFmt.format(s.total) : '0') + '</span>' +
         '<div class="achart-track"><div class="achart-fill ' + cls + '" style="height:' + pct + '%"></div></div>' +
@@ -598,9 +621,10 @@
       '</div>';
     }).join('');
 
-    $('#analyticsExtraNote').textContent = m.beyond.total > 0
-      ? 'หมายเหตุ: มีอีก ' + numFmt.format(m.beyond.total) + ' รายการที่หมดอายุเกิน ' + m.monthsCount + ' เดือนข้างหน้า'
+    const rangeNote = m.beyond.total > 0
+      ? 'มีอีก ' + numFmt.format(m.beyond.total) + ' รายการที่หมดอายุเกิน ' + m.monthsCount + ' เดือนข้างหน้า'
       : 'ครอบคลุมรายการทั้งหมดในช่วงเวลาที่เลือกแล้ว';
+    $('#analyticsExtraNote').textContent = rangeNote + ' · รายการที่หมดอายุและกดตรวจสอบจุดวางแล้ว (ไม่มีสินค้าแล้ว) จะไม่ถูกนำมาวิเคราะห์';
 
     const tableRows = [...m.series, ...(m.beyond.total > 0 ? [m.beyond] : [])];
     $('#analyticsMonthlyBody').innerHTML = tableRows.map(s =>
@@ -615,17 +639,18 @@
 
   function exportAnalyticsCsv() {
     const m = computeAnalytics();
-    const stateLabel = m.state === 'open' ? 'รอตรวจสอบจุดวาง' : m.state === 'closed' ? 'ตรวจสอบจุดวางแล้ว' : 'ทุกสถานะ';
+    const stateLabel = analyticsStateText(m.state);
     const branchLabel = m.branch || 'ทุกสาขา';
     const lines = [
       ['รายงานวิเคราะห์สินค้าหมดอายุ CMUCOOP SUPPORT'],
       ['สาขา', branchLabel, 'สถานะ', stateLabel, 'วันที่ออกรายงาน', time(Date.now())],
+      ['หมายเหตุ', 'รายการที่หมดอายุแล้วและกดตรวจสอบจุดวางแล้ว (ไม่มีสินค้าแล้ว) จะไม่ถูกนำมาวิเคราะห์ (' + m.excludedExpiredClosed + ' รายการถูกตัดออก)'],
       [],
       ['สรุปภาพรวม (KPI)'],
-      ['รายการตามตัวกรอง', m.filtered.length, 'เร่งด่วน (<= 30 วัน)', m.urgent30Count, 'อัตราตรวจสอบจุดวาง (%)', m.checkRate.toFixed(1) + '%', 'ยอดรวมจำนวนสินค้า', m.qtySum],
+      ['รายการตามตัวกรอง', m.filtered.length, 'เร่งด่วน (<= 30 วัน)', m.urgent30Count, 'ใกล้หมดอายุ (31-90 วัน)', m.warn31to90Count, 'ยอดรวมจำนวนสินค้า', m.qtySum],
       [],
       ['สรุปรายเดือน (' + m.monthsCount + ' เดือนข้างหน้า)'],
-      ['ช่วงเดือน', 'ทั้งหมด (ล็อต)', 'รอตรวจสอบ', 'ตรวจสอบแล้ว', 'จำนวนชิ้นรวม'],
+      ['ช่วงเดือน', 'ทั้งหมด (ล็อต)', 'ยังมีบนจุดวาง', 'ไม่มีสินค้าแล้ว', 'จำนวนชิ้นรวม'],
       ...[...m.series, ...(m.beyond.total > 0 ? [m.beyond] : [])].map(s => [s.label, s.total, s.open, s.closed, s.qty]),
       [],
       ['รายละเอียดรายการทั้งหมดตามตัวกรอง'],
@@ -645,7 +670,7 @@
 
   function printAnalyticsReport() {
     const m = computeAnalytics();
-    const stateLabel = m.state === 'open' ? 'รอตรวจสอบจุดวาง' : m.state === 'closed' ? 'ตรวจสอบจุดวางแล้ว' : 'ทุกสถานะ';
+    const stateLabel = analyticsStateText(m.state);
     const branchLabel = m.branch || 'ทุกสาขา';
     const tableRows = [...m.series, ...(m.beyond.total > 0 ? [m.beyond] : [])];
     const maxVal = Math.max(1, ...m.series.map(s => s.total));
@@ -664,17 +689,17 @@
       'table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}th,td{border:1px solid #d4d4d8;padding:6px 8px;text-align:left}th{background:#f4f4f5;-webkit-print-color-adjust:exact;print-color-adjust:exact}th:not(:first-child),td:not(:first-child){text-align:right}' +
       '</style></head><body>' +
       '<h1>รายงานวิเคราะห์สินค้าหมดอายุ · CMUCOOP SUPPORT</h1>' +
-      '<div class="meta">สาขา: ' + esc(branchLabel) + ' · สถานะ: ' + esc(stateLabel) + ' · พิมพ์เมื่อ ' + esc(time(Date.now())) + '</div>' +
+      '<div class="meta">สาขา: ' + esc(branchLabel) + ' · สถานะ: ' + esc(stateLabel) + (m.excludedExpiredClosed > 0 ? ' · ไม่รวมหมดอายุที่ตรวจแล้ว ' + numFmt.format(m.excludedExpiredClosed) + ' รายการ' : '') + ' · พิมพ์เมื่อ ' + esc(time(Date.now())) + '</div>' +
       '<div class="kpis">' +
-      '<div class="kpi"><span>รายการตามตัวกรอง</span><strong>' + numFmt.format(m.filtered.length) + '</strong><small>รอตรวจ ' + numFmt.format(m.filtered.filter(r => r.status !== 'closed').length) + ' · ตรวจแล้ว ' + numFmt.format(m.filtered.filter(r => r.status === 'closed').length) + '</small></div>' +
+      '<div class="kpi"><span>' + (m.state === 'open' ? 'ยังมีสินค้าบนจุดวาง' : 'รายการตามตัวกรอง') + '</span><strong>' + numFmt.format(m.filtered.length) + '</strong><small>ยังมีบนจุดวาง ' + numFmt.format(m.openInFilter) + ' · ไม่มีสินค้าแล้ว ' + numFmt.format(m.closedInFilter) + '</small></div>' +
       '<div class="kpi"><span>เร่งด่วน (≤ 30 วัน)</span><strong>' + numFmt.format(m.urgent30Count) + '</strong><small>หมดอายุแล้ว ' + numFmt.format(m.expiredCount) + ' · ภายใน 30 วัน ' + numFmt.format(m.within30Count) + '</small></div>' +
-      '<div class="kpi"><span>อัตราตรวจสอบจุดวาง</span><strong>' + m.checkRate.toFixed(1) + '%</strong><small>ตรวจแล้ว ' + numFmt.format(m.closedTotal) + ' / ' + numFmt.format(m.branchTotal) + '</small></div>' +
+      '<div class="kpi"><span>ใกล้หมดอายุ (31–90 วัน)</span><strong>' + numFmt.format(m.warn31to90Count) + '</strong><small>31–60 วัน ' + numFmt.format(m.d31to60Count) + ' · 61–90 วัน ' + numFmt.format(m.d61to90Count) + '</small></div>' +
       '<div class="kpi"><span>ยอดรวมจำนวนสินค้า</span><strong>' + numFmt.format(m.qtySum) + '</strong><small>จาก ' + numFmt.format(m.qtyItems) + ' รายการที่ระบุ</small></div>' +
       '</div>' +
       '<h2>แนวโน้มสินค้าหมดอายุรายเดือน (' + m.monthsCount + ' เดือนข้างหน้า)</h2>' +
       '<div class="chart">' + barsHtml + '</div>' +
       '<h2>ตารางสรุปรายเดือน</h2>' +
-      '<table><thead><tr><th>ช่วงเดือน</th><th>ทั้งหมด (ล็อต)</th><th>รอตรวจสอบ</th><th>ตรวจสอบแล้ว</th><th>จำนวนชิ้นรวม</th></tr></thead><tbody>' +
+      '<table><thead><tr><th>ช่วงเดือน</th><th>ทั้งหมด (ล็อต)</th><th>ยังมีบนจุดวาง</th><th>ไม่มีสินค้าแล้ว</th><th>จำนวนชิ้นรวม</th></tr></thead><tbody>' +
       tableRows.map(s => '<tr><td>' + esc(s.label) + '</td><td>' + numFmt.format(s.total) + '</td><td>' + numFmt.format(s.open) + '</td><td>' + numFmt.format(s.closed) + '</td><td>' + (s.qty > 0 ? numFmt.format(s.qty) : '—') + '</td></tr>').join('') +
       '</tbody></table>' +
       '<script>window.onload=function(){window.print();};</script></body></html>');
@@ -709,7 +734,7 @@
     const row = inspectRows.find(r => r.id === Number(b.dataset.id)); if (!row) return;
     const act = b.dataset.iact;
     if (act === 'history') { await showHistory(row); return; }
-    if (act === 'closed' && !confirm('ยืนยันตรวจสอบจุดวางแล้ว ' + row.lot + ' (' + row.name + ')?')) return;
+    if (act === 'closed' && !confirm('ยืนยันว่าไม่พบสินค้าล็อตนี้บนจุดวางแล้ว ' + row.lot + ' (' + row.name + ')?\n(หากยังมีสินค้าอยู่ไม่ต้องกด)')) return;
     b.disabled = true;
     try {
       await call('expirySetStatus', row.id, row.version, act);
