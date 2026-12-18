@@ -18,12 +18,12 @@
 <script src="assets/js/shared/page-url.js?v=16.2"></script>
 <base target="_top"/>
 <link href="assets/css/shared/fonts.css?v=16.2" rel="stylesheet"/>
-<link rel="stylesheet" href="assets/css/pages/settings.css?v=17.14">
+<link rel="stylesheet" href="assets/css/pages/settings.css?v=17.15">
 <link href="assets/css/shared/a11y.css?v=16.2" rel="stylesheet"/>
 <link href="assets/css/shared/app.css?v=17.3" rel="stylesheet"/>
 <link href="assets/css/pages/tv-designer.css?v=16.2" rel="stylesheet"/>
 <link rel="stylesheet" href="assets/css/shared/dashboard-v16.css?v=17.13">
-<script src="assets/js/shared/dashboard-v16.js?v=17.12" defer></script>
+<script src="assets/js/shared/dashboard-v16.js?v=17.13" defer></script>
 <meta name="theme-color" content="#fafafa">
 </head>
 <body data-dashboard="settings" class="locked " data-nav="settings"><a class="wcag-skip" href="#wcag-main">ข้ามไปยังเนื้อหาหลัก</a>
@@ -62,6 +62,11 @@
   <span class="st-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
   <strong>ประวัติการใช้งาน</strong>
   <span>บันทึกการเข้าใช้งานและแก้ไขข้อมูลย้อนหลัง</span>
+</button>
+<button type="button" class="st-tile" data-sp="products">
+  <span class="st-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/></svg></span>
+  <strong>ฐานข้อมูลสินค้า</strong>
+  <span>นำเข้าไฟล์รายการสินค้ากลาง และสลับแหล่งข้อมูลของแต่ละระบบ</span>
 </button>
 <button type="button" class="st-tile" data-sp="backup">
   <span class="st-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
@@ -182,6 +187,91 @@
 <div class="bk-cat-grid" id="bkImportChecklist"></div>
 </div>
 <div class="muted" id="bkImportStatus" style="margin-top:8px;font-size:13px"></div>
+</div>
+</section>
+
+<section class="stp hidden" id="st-products" style="display:grid;gap:16px">
+<div class="card">
+<h3>ฐานข้อมูลสินค้ากลาง</h3>
+<p class="muted" style="margin:6px 0 14px;font-size:13.5px">นำเข้าไฟล์รายการสินค้า (รองรับ <code>.xls</code>, <code>.xlsx</code>, <code>.csv</code> เช่นไฟล์ <code>PStkall_*.xls</code>) เพื่อใช้เป็นฐานข้อมูลสินค้ากลางให้ระบบอื่นดึงชื่อสินค้า บาร์โค้ด หมวด สาขา และราคาได้จากที่เดียว</p>
+<div class="pdb-kpis" id="pdbStats">
+  <div class="pdb-kpi"><span>รายการทั้งหมด</span><strong id="pdbStatRows">-</strong></div>
+  <div class="pdb-kpi"><span>รหัสสินค้าไม่ซ้ำ</span><strong id="pdbStatCodes">-</strong></div>
+  <div class="pdb-kpi"><span>สาขาในฐานข้อมูล</span><strong id="pdbStatBranches">-</strong></div>
+  <div class="pdb-kpi"><span>อัปเดตล่าสุด</span><strong id="pdbStatUpdated" style="font-size:14px">-</strong><small id="pdbStatFile" class="muted"></small></div>
+</div>
+<div class="pdb-upload-bar">
+  <input type="file" id="pdbFile" accept=".xls,.xlsx,.csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"/>
+  <select id="pdbMode" aria-label="รูปแบบการนำเข้า">
+    <option value="replace" selected>แทนที่ข้อมูลเดิมทั้งหมด</option>
+    <option value="append">เพิ่มต่อจากข้อมูลเดิม</option>
+  </select>
+  <button type="button" class="btn" id="pdbImportBtn" disabled>นำเข้าฐานข้อมูลสินค้า</button>
+  <button type="button" class="btn ghost small" id="pdbClearBtn">ล้างข้อมูล</button>
+</div>
+<div class="muted" id="pdbPreviewMeta" style="margin-top:10px;font-size:13px"></div>
+<div class="pdb-table-wrap hidden" id="pdbPreviewWrap" style="margin-top:8px">
+  <table class="pdb-table">
+    <thead><tr><th>กลุ่ม</th><th>รหัสสินค้า</th><th>ชื่อสินค้า</th><th>สาขา</th><th class="num">คงเหลือ</th><th class="num">ต้นทุน</th><th class="num">ราคา</th></tr></thead>
+    <tbody id="pdbPreviewBody"></tbody>
+  </table>
+</div>
+<div class="muted" id="pdbStatus" style="margin-top:8px;font-size:13px"></div>
+</div>
+
+<div class="card">
+<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:6px">
+  <h3 style="margin:0">แหล่งข้อมูลสินค้าของแต่ละระบบ</h3>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button type="button" class="btn ghost small" id="pdbUseAllBtn">ใช้ฐานข้อมูลสินค้าทั้งหมด</button>
+    <button type="button" class="btn ghost small" id="pdbUseLegacyAllBtn">กลับไปใช้ระบบเดิมทั้งหมด</button>
+  </div>
+</div>
+<p class="muted" style="margin:0 0 14px;font-size:13px">เลือกว่าแต่ละระบบจะดึงข้อมูลสินค้าจาก <strong>ฐานข้อมูลสินค้ากลาง</strong> หรือกลับไปใช้ <strong>สินค้าค้างสต็อก (ระบบเดิม)</strong> · หากยังไม่ได้นำเข้าข้อมูลในฐานข้อมูลสินค้า ระบบจะใช้ข้อมูลเดิมโดยอัตโนมัติ</p>
+<div class="pdb-src-list">
+  <div class="pdb-src-row">
+    <div class="pdb-src-info">
+      <strong>แจ้งเตือนวันหมดอายุ (expiry.html)</strong>
+      <span class="muted">ใช้ค้นหาชื่อสินค้า บาร์โค้ด และรายชื่อสาขาตอนเพิ่มล็อตสินค้าหมดอายุ</span>
+      <span class="pdb-badge" id="pdbEffExpiry">-</span>
+    </div>
+    <select id="pdbSrcExpiry" aria-label="แหล่งข้อมูลสำหรับแจ้งเตือนวันหมดอายุ">
+      <option value="product_db">ฐานข้อมูลสินค้า (แนะนำ)</option>
+      <option value="legacy">สินค้าค้างสต็อก (ระบบเดิม)</option>
+    </select>
+  </div>
+  <div class="pdb-src-row">
+    <div class="pdb-src-info">
+      <strong>บาร์โค้ดสินค้า (barcode.html)</strong>
+      <span class="muted">ใช้ดึงชื่อสินค้า หมวด และราคาอัตโนมัติตอนเพิ่มหรือจับคู่บาร์โค้ด</span>
+      <span class="pdb-badge" id="pdbEffBarcode">-</span>
+    </div>
+    <select id="pdbSrcBarcode" aria-label="แหล่งข้อมูลสำหรับบาร์โค้ดสินค้า">
+      <option value="product_db">ฐานข้อมูลสินค้า (แนะนำ)</option>
+      <option value="legacy">สินค้าค้างสต็อก (ระบบเดิม)</option>
+    </select>
+  </div>
+</div>
+<div style="display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap">
+  <button type="button" class="btn" id="pdbSaveCfgBtn">บันทึกการตั้งค่าแหล่งข้อมูล</button>
+  <span class="muted" id="pdbCfgStatus" style="font-size:13px"></span>
+</div>
+</div>
+
+<div class="card">
+<h3>ค้นหาและตรวจสอบรายการในฐานข้อมูลสินค้า</h3>
+<div class="pdb-search-bar">
+  <input type="search" id="pdbSearchInput" placeholder="ค้นหารหัสสินค้า บาร์โค้ด ชื่อสินค้า หรือกลุ่ม…" autocomplete="off"/>
+  <select id="pdbSearchBranch" aria-label="กรองตามสาขา"><option value="">ทุกสาขา</option></select>
+  <button type="button" class="btn ghost" id="pdbSearchBtn">ค้นหา</button>
+</div>
+<div class="muted" id="pdbSearchMeta" style="margin:8px 0;font-size:13px"></div>
+<div class="pdb-table-wrap">
+  <table class="pdb-table">
+    <thead><tr><th>กลุ่ม</th><th>รหัสสินค้า</th><th>ชื่อสินค้า</th><th>สาขา</th><th class="num">คงเหลือ</th><th class="num">ต้นทุน</th><th class="num">ราคา</th></tr></thead>
+    <tbody id="pdbSearchBody"><tr><td colspan="7" class="muted" style="text-align:center;padding:16px">ยังไม่มีข้อมูล</td></tr></tbody>
+  </table>
+</div>
 </div>
 </section>
 
@@ -330,7 +420,7 @@
 <p class="muted" id="lkQrStatus" role="status" aria-live="polite"></p>
 <div class="link-qr-print"><label for="lkQuantity">จำนวนสำเนา QR ของบัญชีนี้<input id="lkQuantity" type="number" min="1" max="100" step="1" value="1" inputmode="numeric" required></label><div><p class="muted" id="lkPrintInfo" aria-live="polite"></p><p class="muted">ขนาด ¼ ของ A4 ต่อใบ · 4 ใบต่อแผ่น</p></div></div>
 <div class="addbar">
-<button class="btn" id="lkCopy">คัดลอกลิงก์</button>
+<button class="btn" id="lkCopy">คัดลอกลิงก์</button><button class="btn ghost hidden" id="lkDownloadApp" type="button">ดาวน์โหลดแอพผู้ใช้</button>
 <button class="btn" id="lkPrint" disabled>พิมพ์ QR</button>
 <button class="btn ghost" id="lkClose">ปิด</button>
 </div>
@@ -478,7 +568,7 @@
 </div>
 <div id="toast" role="status"></div>
 <script src="assets/js/pages/user-link-qr.js?v=16.8"></script>
-<script src="assets/js/pages/settings.js?v=17.14"></script>
+<script src="assets/js/pages/settings.js?v=17.16"></script>
 <script src="assets/js/shared/a11y.js?v=16.2"></script>
 </body>
 </html>
