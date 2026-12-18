@@ -279,9 +279,9 @@
       e.preventDefault();deferredPrompt=e;
       if(btn)return;
       btn=document.createElement('button');
-      btn.type='button';btn.className='v16-nav-item v16-pwa-install';btn.id='v16PwaInstallBtn';
-      btn.style.cssText='margin:0 12px 10px;width:calc(100% - 24px);display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 12px;border-radius:10px;border:1px solid #d4c4f7;background:#f7f2ff;color:#5b2fc7;font-weight:600;font-size:13.5px;cursor:pointer;';
-      btn.innerHTML='<svg class="v16-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span>ติดตั้งแอปลงเครื่อง</span>';
+      btn.type='button';btn.className='v16-pwa-install';btn.id='v16PwaInstallBtn';
+      btn.style.cssText='display:flex;align-items:center;gap:8px;width:100%;color:#5b2fc7;font-weight:600;';
+      btn.innerHTML='<svg class="v16-icon" viewBox="0 0 24 24" aria-hidden="true" style="width:15px;height:15px;flex-shrink:0"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span>ติดตั้งแอปลงเครื่อง</span>';
       btn.addEventListener('click',async function(){
         if(!deferredPrompt)return;
         deferredPrompt.prompt();
@@ -290,8 +290,14 @@
         if(btn&&btn.parentNode)btn.parentNode.removeChild(btn);
         btn=null;
       });
-      var foot=sidebar.querySelector('.v16-profile');
-      if(foot&&foot.parentNode)foot.parentNode.insertBefore(btn,foot);
+      var hostMenu=accountMenu;
+      if(!hostMenu){
+        hostMenu=moreMenu(sidebar.querySelector('.v16-profile'),[btn],'เมนูบัญชี');
+        if(hostMenu){hostMenu.classList.add('v16-account-menu');hostMenu.querySelector('summary').removeAttribute('title');accountMenu=hostMenu;}
+      } else {
+        var panel=hostMenu.querySelector('.v16-more-panel');
+        if(panel){panel.insertBefore(btn,panel.firstChild);hostMenu.hidden=false;}
+      }
     });
     window.addEventListener('appinstalled',function(){
       deferredPrompt=null;

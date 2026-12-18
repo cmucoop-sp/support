@@ -111,6 +111,7 @@ async function loadUsers() {
     $('#userBody').innerHTML = rows.map(function (u) {
       return '<tr><td>' + esc(u.username) + '</td><td>' + esc(u.name) + '</td><td>' + esc(ROLE_TH[u.role] || u.role) + (u.link ? ' (มีลิงก์เข้าใช้)' : '') + '</td><td>' + renderUserStatusCell(u) + '</td><td>' + esc(permText(u)) + '</td><td class="act"><div class="actw">' +
         (u.link ? '<button class="btn ghost small" data-a="copy-link" data-u="' + esc(u.username) + '" data-n="' + esc(u.name) + '">คัดลอกลิงก์เดิม</button> ' : '') +
+        (u.noPass && u.link ? '<button class="btn ghost small" data-a="dl-app" data-u="' + esc(u.username) + '" data-n="' + esc(u.name) + '">ดาวน์โหลดแอพ</button> ' : '') +
         '<button class="btn ghost small" data-a="link" data-u="' + esc(u.username) + '" data-n="' + esc(u.name) + '">' + (u.link ? 'ลิงก์ใหม่' : 'สร้างลิงก์') + '</button> ' +
         '<button class="btn ghost small" data-a="edit" data-u="' + esc(u.username) + '" data-n="' + esc(u.name) + '" data-r="' + esc(u.role) + '" data-p="' + esc(JSON.stringify(u.perms || {})) + '">แก้ไข</button> ' +
         (S.me && u.username === S.me.user ? '' : '<button class="btn ghost small" data-a="del" data-u="' + esc(u.username) + '">ลบ</button>') +
@@ -126,7 +127,47 @@ function resetUserForm() {
   $('#uFormTitle').textContent = 'เพิ่มผู้ใช้'; $('#uSave').textContent = 'เพิ่มผู้ใช้';
   $('#uCancel').classList.add('hidden'); $('#uHint').textContent = '';
 }
-var linkQrSequence=0,linkQrData=null;
+var linkQrSequence=0,linkQrData=null,linkAppMeta=null;
+function resolveAppLaunchUrl(rawUrl) {
+  try { return new URL(rawUrl, location.href).href; } catch (_) { return String(rawUrl || ''); }
+}
+function buildUserAppCmd(username, displayName, url) {
+  var safeUser = String(username || 'user').replace(/[^a-zA-Z0-9_-]/g, '_') || 'user';
+  var fullUrl = resolveAppLaunchUrl(url);
+  var lines = [
+    '@echo off',
+    'chcp 65001 >nul',
+    'set "URL=' + fullUrl + '"',
+    'set "PROFILE=%LOCALAPPDATA%\\CMUCOOP-App\\' + safeUser + '"',
+    'for %%B in (',
+    '  "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe"',
+    '  "%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe"',
+    '  "%LOCALAPPDATA%\\Google\\Chrome\\Application\\chrome.exe"',
+    '  "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe"',
+    '  "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe"',
+    ') do (',
+    '  if exist %%~B (',
+    '    start "" %%~B --app="%URL%" --user-data-dir="%PROFILE%"',
+    '    exit /b 0',
+    '  )',
+    ')',
+    'start "" "%URL%"',
+    'exit /b 0'
+  ];
+  return lines.join('\r\n') + '\r\n';
+}
+function downloadUserAppFile(username, displayName, url) {
+  var safeLabel = String(displayName || username || 'user').replace(/[\\/:*?"<>|]+/g, ' ').trim() || String(username || 'user');
+  var content = buildUserAppCmd(username, displayName, url);
+  var blob = new Blob([content], { type: 'application/octet-stream' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'CMUCOOP - ' + safeLabel + '.cmd';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast('ดาวน์โหลดแอพสำหรับ ' + safeLabel + ' แล้ว (ดับเบิลคลิกเพื่อเปิดแอพ)');
+}
 function clearUserLink() {
   linkQrSequence++;linkQrData=null;
   $('#lkUrl').value='';$('#lkQrPreview').innerHTML='';$('#lkQrStatus').textContent='';$('#lkQuantity').value='1';$('#lkPrint').disabled=true;$('#lkPrintInfo').textContent='';
@@ -141,6 +182,9 @@ function showLink(url, name, displayName) {
   var m = String(url || '').match(/[?&](u=[^&#]+&k=[^&#]+)/);
   if (m) url = pageUrl('?' + m[1], url);
   $('#lkTitle').textContent = 'ลิงก์เข้าใช้งานของ ' + name;
+  linkAppMeta = { username: name, displayName: displayName || name, url: url };
+  var dlBtn = $('#lkDownloadApp');
+  if (dlBtn) dlBtn.classList.remove('hidden');
   $('#lkUrl').value = url;
   $('#linkModal').classList.remove('hidden');
   $('#lkQrStatus').textContent='กำลังสร้าง QR…';updateLinkQrQuantity();
@@ -216,6 +260,14 @@ $('#userBody').addEventListener('click', async function (e) {
       var existing=await call('getUserLink',b.dataset.u);
       if(!existing.available) { toast(existing.reason==='no_link' ? 'บัญชีนี้ยังไม่มีลิงก์เข้าใช้งาน' : 'ลิงก์รุ่นเก่ายังไม่มีต้นฉบับเก็บไว้ ให้ผู้ใช้เข้าสู่ระบบด้วยลิงก์หรือ QR เดิมหนึ่งครั้ง แล้วลองคัดลอกใหม่',true);return; }
       showLink(existing.link,b.dataset.u,b.dataset.n);await copyCurrentUserLink();
+    }catch(error){toast(error.message,true);}
+    finally{b.disabled=false;}
+  } else if (b.dataset.a === 'dl-app') {
+    b.disabled=true;
+    try {
+      var existing2=await call('getUserLink',b.dataset.u);
+      if(!existing2.available) { toast(existing2.reason==='no_link' ? 'บัญชีนี้ยังไม่มีลิงก์เข้าใช้งาน กรุณากดสร้างลิงก์ก่อน' : 'ลิงก์รุ่นเก่ายังไม่มีต้นฉบับเก็บไว้ กรุณากด "ลิงก์ใหม่" เพื่อออกลิงก์ใหม่ก่อนดาวน์โหลดแอพ',true);return; }
+      downloadUserAppFile(b.dataset.u, b.dataset.n || b.dataset.u, existing2.link);
     }catch(error){toast(error.message,true);}
     finally{b.disabled=false;}
   } else if (b.dataset.a === 'link') {
@@ -551,8 +603,8 @@ document.querySelectorAll('#btnLogout,.js-logout').forEach(function (b) {
 
 
 /* ----- ตั้งค่า (Admin) : การ์ดเมนูหลัก / Banner / ผู้ใช้งาน / เสียงประกาศ ----- */
-var ST_PANELS = ['cards', 'users', 'sound', 'tv', 'history', 'backup'];
-var ST_TITLES = { cards: 'การ์ดเมนูหลัก', users: 'ผู้ใช้งาน', sound: 'เสียงประกาศ', tv: 'ตั้งค่าหน้าแสดงผล โฆษณา', history: 'ประวัติการใช้งาน', backup: 'สำรอง / ย้ายข้อมูล' };
+var ST_PANELS = ['cards', 'users', 'sound', 'tv', 'history', 'products', 'backup'];
+var ST_TITLES = { cards: 'การ์ดเมนูหลัก', users: 'ผู้ใช้งาน', sound: 'เสียงประกาศ', tv: 'ตั้งค่าหน้าแสดงผล โฆษณา', history: 'ประวัติการใช้งาน', products: 'ฐานข้อมูลสินค้า', backup: 'สำรอง / ย้ายข้อมูล' };
 function stShowHome() {
   $('.pwrap').classList.remove('tv-editor-open');
   $('#stNav').classList.remove('hidden');
@@ -581,6 +633,7 @@ function stPanel(p) {
   else if (p === 'sound') sndLoadAdmin();
   else if (p === 'tv') tvLoad();
   else if (p === 'history') openHistory();
+  else if (p === 'products') pdbLoadPanel();
 }
 $('#stNav').addEventListener('click', function (e) { var b = e.target.closest('button[data-sp]'); if (b) stPanel(b.dataset.sp); });
 if ($('#stBackBtn')) $('#stBackBtn').addEventListener('click', stShowHome);
@@ -1346,6 +1399,7 @@ if (window.CMUCOOP_SYNC) {
     { id: 'users', label: 'ผู้ใช้งานและสิทธิ์', desc: 'บัญชีผู้ใช้, สิทธิ์, ลิงก์เข้าสู่ระบบ', tables: ['users', 'user_login_links'], kvRe: /^(ADMIN_RECOVERY|CSZ:)/ },
     { id: 'cards', label: 'การ์ดเมนูหลัก', desc: 'ลำดับการ์ด, ชื่อการ์ด, การ์ดกำหนดเอง', tables: [], kvRe: /^(CARD_|CUSTOM_CARDS|HIDDEN_CARDS)/ },
     { id: 'barcode', label: 'บาร์โค้ดสินค้า', desc: 'รายการบาร์เดี่ยว-บาร์แพ็ค, หมวดหมู่, ชุดสำรอง', tables: ['barcode_items', 'barcode_cats', 'backups', 'barcode_backup_items', 'barcode_backup_cats'], kvRe: /^BC_/ },
+    { id: 'products', label: 'ฐานข้อมูลสินค้า', tables: [], kvRe: /^PRODUCT_DB_/ },
     { id: 'stock', label: 'สินค้าค้างสต็อก', desc: 'ข้อมูลสต็อก, หมวด, แท็ก, โน้ต, ประวัติ', tables: ['stock_data', 'stock_grp'], kvRe: /^(STOCK_|REV_stock)/ },
     { id: 'market', label: 'สำรวจราคาตลาด', desc: 'ข้อมูลสำรวจและเปรียบเทียบราคา', tables: ['market_data'], kvRe: /^MARKET_/ },
     { id: 'expiry', label: 'วันหมดอายุ', desc: 'ล็อตสินค้า, หมวดหมู่, สถานที่, ประวัติตรวจ', tables: ['expiry_lots', 'expiry_events', 'expiry_item_links', 'expiry_groups', 'expiry_locations', 'expiry_branch_groups'], kvRe: /^EXPIRY_/ },
@@ -1622,4 +1676,364 @@ if (window.CMUCOOP_SYNC) {
       updateImpBtnState();
     }
   });
+})();
+
+/* ==================== ฐานข้อมูลสินค้ากลาง (st-products) ==================== */
+(function () {
+  var fileEl = $('#pdbFile');
+  var modeEl = $('#pdbMode');
+  var impBtn = $('#pdbImportBtn');
+  var clrBtn = $('#pdbClearBtn');
+  var prevMeta = $('#pdbPreviewMeta');
+  var prevWrap = $('#pdbPreviewWrap');
+  var prevBody = $('#pdbPreviewBody');
+  var stEl = $('#pdbStatus');
+  var srcExp = $('#pdbSrcExpiry');
+  var srcBc = $('#pdbSrcBarcode');
+  var effExp = $('#pdbEffExpiry');
+  var effBc = $('#pdbEffBarcode');
+  var saveCfgBtn = $('#pdbSaveCfgBtn');
+  var cfgSt = $('#pdbCfgStatus');
+  var useAllBtn = $('#pdbUseAllBtn');
+  var useLegBtn = $('#pdbUseLegacyAllBtn');
+  var sInput = $('#pdbSearchInput');
+  var sBranch = $('#pdbSearchBranch');
+  var sBtn = $('#pdbSearchBtn');
+  var sMeta = $('#pdbSearchMeta');
+  var sBody = $('#pdbSearchBody');
+  if (!fileEl || !impBtn) return;
+
+  var parsedRows = [];
+  var parsedFileName = '';
+  var xlsxPromise = null;
+
+  function loadXlsxLib() {
+    if (typeof XLSX !== 'undefined') return Promise.resolve();
+    if (xlsxPromise) return xlsxPromise;
+    xlsxPromise = new Promise(function (resolve, reject) {
+      var sc = document.createElement('script');
+      sc.src = 'assets/vendor/xlsx.full.min.js';
+      sc.onload = function () { resolve(); };
+      sc.onerror = function () { xlsxPromise = null; reject(new Error('โหลดไลบรารีอ่านไฟล์ Excel ไม่สำเร็จ')); };
+      document.head.appendChild(sc);
+    });
+    return xlsxPromise;
+  }
+
+  function cleanNum(v) {
+    if (v === null || v === undefined || v === '') return 0;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+    var s = String(v).replace(/,/g, '').trim();
+    if (!s || s === '-') return 0;
+    var n = Number(s);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function normHeader(s) {
+    return String(s || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+
+  function detectColumns(grid) {
+    var hdrRowIdx = -1;
+    var cols = { group: -1, code: -1, name: -1, branch: -1, qty: -1, cost: -1, price: -1, status: -1, note: -1 };
+    var maxScan = Math.min(grid.length, 15);
+    for (var i = 0; i < maxScan; i++) {
+      var row = grid[i];
+      if (!Array.isArray(row)) continue;
+      var found = { group: -1, code: -1, name: -1, branch: -1, qty: -1, cost: -1, price: -1, status: -1, note: -1 };
+      for (var c = 0; c < row.length; c++) {
+        var h = normHeader(row[c]);
+        if (!h) continue;
+        if (found.group < 0 && (h === 'กลุ่ม' || h === 'หมวด' || h === 'group' || h === 'category')) found.group = c;
+        else if (found.code < 0 && (h === 'รหัส' || h === 'รหัสสินค้า' || h === 'บาร์โค้ด' || h === 'barcode' || h === 'code' || h === 'sku')) found.code = c;
+        else if (found.name < 0 && (h === 'ชื่อสินค้า' || h === 'รายการ' || h === 'ชื่อรายการ' || h === 'name' || h === 'product')) found.name = c;
+        else if (found.branch < 0 && (h === 'สาขา' || h === 'branch')) found.branch = c;
+        else if (found.qty < 0 && (h === 'คงเหลือ' || h === 'จำนวน' || h === 'qty' || h === 'stock')) found.qty = c;
+        else if (found.cost < 0 && (h === 'ต้นทุน' || h === 'cost')) found.cost = c;
+        else if (found.price < 0 && (h === 'ราคา' || h === 'ราคาขาย' || h === 'price')) found.price = c;
+        else if (found.status < 0 && (h === 'สถานะ' || h === 'status')) found.status = c;
+        else if (found.note < 0 && (h === 'หมายเหตุ' || h === 'note' || h === 'remark')) found.note = c;
+      }
+      if (found.code >= 0 && found.name >= 0) {
+        hdrRowIdx = i;
+        cols = found;
+        break;
+      }
+    }
+    return { hdrRowIdx: hdrRowIdx, cols: cols };
+  }
+
+  function extractFromGrid(grid) {
+    var det = detectColumns(grid);
+    if (det.hdrRowIdx < 0) {
+      throw new Error('ไม่พบหัวคอลัมน์ "รหัส" และ "ชื่อสินค้า" ในไฟล์นี้');
+    }
+    var cols = det.cols;
+    var out = [];
+    for (var i = det.hdrRowIdx + 1; i < grid.length; i++) {
+      var r = grid[i];
+      if (!Array.isArray(r) || !r.length) continue;
+      var code = String(r[cols.code] == null ? '' : r[cols.code]).replace(/\s+/g, '').trim();
+      var name = String(r[cols.name] == null ? '' : r[cols.name]).replace(/\s+/g, ' ').trim();
+      if (!code && !name) continue;
+      if (code === 'รหัส' && name === 'ชื่อสินค้า') continue;
+      var group = cols.group >= 0 ? String(r[cols.group] == null ? '' : r[cols.group]).replace(/\s+/g, ' ').trim() : '';
+      var branch = cols.branch >= 0 ? String(r[cols.branch] == null ? '' : r[cols.branch]).replace(/\s+/g, ' ').trim() : '';
+      var qty = cols.qty >= 0 ? cleanNum(r[cols.qty]) : 0;
+      var cost = cols.cost >= 0 ? cleanNum(r[cols.cost]) : 0;
+      var price = cols.price >= 0 ? cleanNum(r[cols.price]) : 0;
+      var status = cols.status >= 0 ? String(r[cols.status] == null ? '' : r[cols.status]).trim() : '';
+      var note = cols.note >= 0 ? String(r[cols.note] == null ? '' : r[cols.note]).trim() : '';
+      out.push([group, code, name, branch, qty, cost, price, status, note]);
+    }
+    return out;
+  }
+
+  async function parseProductFile(file) {
+    var buf = await file.arrayBuffer();
+    var headBytes = new Uint8Array(buf.slice(0, 2048));
+    var headStr = new TextDecoder('utf-8', { fatal: false }).decode(headBytes).trim().toLowerCase();
+    // ไฟล์ .xls ที่ส่งออกจากระบบ POS เป็นตาราง HTML (เช่น PStkall_*.xls)
+    if (headStr.indexOf('<html') >= 0 || headStr.indexOf('<table') >= 0 || headStr.indexOf('<!doctype') >= 0) {
+      var htmlText = new TextDecoder('utf-8', { fatal: false }).decode(buf);
+      var doc = new DOMParser().parseFromString(htmlText, 'text/html');
+      var tbl = doc.querySelector('table');
+      if (!tbl) throw new Error('ไม่พบตารางข้อมูลในไฟล์ HTML-Excel นี้');
+      var grid = [];
+      tbl.querySelectorAll('tr').forEach(function (tr) {
+        var cells = tr.querySelectorAll('th,td');
+        if (!cells.length) return;
+        var row = [];
+        cells.forEach(function (td) { row.push((td.textContent || '').trim()); });
+        grid.push(row);
+      });
+      return extractFromGrid(grid);
+    }
+    // ไฟล์ .xlsx / .xls ไบนารี / .csv
+    await loadXlsxLib();
+    var wb = XLSX.read(buf, { type: 'array', raw: false });
+    if (!wb.SheetNames || !wb.SheetNames.length) throw new Error('ไม่พบชีตข้อมูลในไฟล์');
+    var firstErr = null;
+    for (var s = 0; s < wb.SheetNames.length; s++) {
+      var sheet = wb.Sheets[wb.SheetNames[s]];
+      var grid2 = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+      try {
+        var rows = extractFromGrid(grid2);
+        if (rows.length) return rows;
+      } catch (e) {
+        if (!firstErr) firstErr = e;
+      }
+    }
+    throw firstErr || new Error('ไม่พบรายการสินค้าในไฟล์นี้');
+  }
+
+  function fmtNum(n, dec) {
+    var num = Number(n) || 0;
+    return num.toLocaleString('th-TH', dec ? { minimumFractionDigits: dec, maximumFractionDigits: dec } : {});
+  }
+
+  function renderEffBadge(el, effective, configured, hasData) {
+    if (!el) return;
+    if (effective === 'product_db') {
+      el.className = 'pdb-badge on';
+      el.textContent = 'ใช้งานจริง: ฐานข้อมูลสินค้ากลาง';
+    } else if (configured === 'product_db' && !hasData) {
+      el.className = 'pdb-badge legacy';
+      el.textContent = 'ใช้งานจริง: สินค้าค้างสต็อก (รอการนำเข้าฐานข้อมูลสินค้า)';
+    } else {
+      el.className = 'pdb-badge legacy';
+      el.textContent = 'ใช้งานจริง: สินค้าค้างสต็อก (ระบบเดิม)';
+    }
+  }
+
+  function renderPdbInfo(info) {
+    var meta = (info && info.meta) || {};
+    var cfg = (info && info.cfg) || { expiry: 'product_db', barcode: 'product_db' };
+    var eff = (info && info.effective) || { expiry: 'legacy', barcode: 'legacy' };
+    var hasData = !!(info && info.hasData);
+
+    $('#pdbStatRows').textContent = (meta.totalRows || 0).toLocaleString('th-TH');
+    $('#pdbStatCodes').textContent = (meta.uniqueCodes || 0).toLocaleString('th-TH');
+    var brs = Array.isArray(meta.branches) ? meta.branches : [];
+    $('#pdbStatBranches').textContent = brs.length ? brs.length + ' สาขา' : '0';
+    $('#pdbStatUpdated').textContent = meta.updatedAt ? new Date(meta.updatedAt).toLocaleString('th-TH') : 'ยังไม่มีข้อมูล';
+    $('#pdbStatFile').textContent = meta.fileName ? (meta.fileName + (meta.updatedBy ? ' · ' + meta.updatedBy : '')) : '';
+
+    if (srcExp) srcExp.value = cfg.expiry === 'legacy' ? 'legacy' : 'product_db';
+    if (srcBc) srcBc.value = cfg.barcode === 'legacy' ? 'legacy' : 'product_db';
+    renderEffBadge(effExp, eff.expiry, cfg.expiry, hasData);
+    renderEffBadge(effBc, eff.barcode, cfg.barcode, hasData);
+
+    if (sBranch) {
+      var prev = sBranch.value;
+      sBranch.innerHTML = '<option value="">ทุกสาขา</option>' + brs.map(function (b) {
+        return '<option value="' + esc(b) + '">' + esc(b) + '</option>';
+      }).join('');
+      if (prev && brs.indexOf(prev) >= 0) sBranch.value = prev;
+    }
+    if (clrBtn) clrBtn.disabled = !hasData;
+  }
+
+  async function pdbSearch() {
+    if (!S.me || S.me.role !== 'admin') return;
+    if (sMeta) sMeta.textContent = 'กำลังค้นหา…';
+    try {
+      var res = await call('productDbSearch', sInput ? sInput.value : '', sBranch ? sBranch.value : '', 60);
+      var rows = (res && Array.isArray(res.rows)) ? res.rows : [];
+      var total = (res && Number(res.total)) || 0;
+      if (sMeta) {
+        sMeta.textContent = total > 0
+          ? 'พบ ' + total.toLocaleString('th-TH') + ' รายการ' + (total > rows.length ? ' (แสดง ' + rows.length + ' รายการแรก)' : '')
+          : 'ไม่พบรายการสินค้าในฐานข้อมูล';
+      }
+      if (sBody) {
+        sBody.innerHTML = rows.length
+          ? rows.map(function (r) {
+              return '<tr><td>' + esc(r.group || '-') + '</td><td><code>' + esc(r.code || '-') + '</code></td><td>' + esc(r.name || '-') + '</td><td>' + esc(r.branch || '-') + '</td><td class="num">' + fmtNum(r.qty) + '</td><td class="num">' + fmtNum(r.cost, 2) + '</td><td class="num">' + fmtNum(r.price, 2) + '</td></tr>';
+            }).join('')
+          : '<tr><td colspan="7" class="muted" style="text-align:center;padding:16px">ยังไม่มีข้อมูล</td></tr>';
+      }
+    } catch (e) {
+      if (sMeta) sMeta.textContent = 'ค้นหาไม่สำเร็จ: ' + e.message;
+    }
+  }
+
+  window.pdbLoadPanel = async function () {
+    if (!S.me || S.me.role !== 'admin') return;
+    try {
+      var info = await call('productDbInfo');
+      renderPdbInfo(info);
+      await pdbSearch();
+    } catch (e) {
+      toast('โหลดฐานข้อมูลสินค้าไม่สำเร็จ: ' + e.message, true);
+    }
+  };
+
+  fileEl.addEventListener('change', async function () {
+    parsedRows = [];
+    parsedFileName = '';
+    impBtn.disabled = true;
+    prevMeta.textContent = '';
+    if (prevWrap) prevWrap.classList.add('hidden');
+    stEl.textContent = '';
+    var file = fileEl.files && fileEl.files[0];
+    if (!file) return;
+    parsedFileName = file.name;
+    prevMeta.textContent = 'กำลังอ่านไฟล์ ' + file.name + '…';
+    try {
+      var rows = await parseProductFile(file);
+      if (!rows.length) throw new Error('ไม่พบแถวข้อมูลสินค้าในไฟล์นี้');
+      parsedRows = rows;
+      var codeSet = {}, brSet = {};
+      rows.forEach(function (r) {
+        var ck = String(r[1] || '').replace(/^[pP](?=\d)/, '');
+        if (ck) codeSet[ck] = 1;
+        if (r[3]) brSet[r[3]] = 1;
+      });
+      var brList = Object.keys(brSet).sort();
+      prevMeta.textContent = 'พร้อมนำเข้า ' + rows.length.toLocaleString('th-TH') + ' แถว · ' + Object.keys(codeSet).length.toLocaleString('th-TH') + ' รหัสสินค้า · สาขา: ' + (brList.join(', ') || '-') + ' (ตัวอย่าง 5 แถวแรก)';
+      if (prevBody && prevWrap) {
+        prevBody.innerHTML = rows.slice(0, 5).map(function (r) {
+          return '<tr><td>' + esc(r[0] || '-') + '</td><td><code>' + esc(r[1] || '-') + '</code></td><td>' + esc(r[2] || '-') + '</td><td>' + esc(r[3] || '-') + '</td><td class="num">' + fmtNum(r[4]) + '</td><td class="num">' + fmtNum(r[5], 2) + '</td><td class="num">' + fmtNum(r[6], 2) + '</td></tr>';
+        }).join('');
+        prevWrap.classList.remove('hidden');
+      }
+      impBtn.disabled = false;
+    } catch (e) {
+      prevMeta.textContent = 'อ่านไฟล์ไม่สำเร็จ: ' + e.message;
+    }
+  });
+
+  impBtn.addEventListener('click', async function () {
+    if (!parsedRows.length || !S.me || S.me.role !== 'admin') return;
+    var mode = modeEl ? modeEl.value : 'replace';
+    var msg = mode === 'replace'
+      ? 'ยืนยันนำเข้า ' + parsedRows.length.toLocaleString('th-TH') + ' แถว และแทนที่ฐานข้อมูลสินค้าเดิมทั้งหมด?'
+      : 'ยืนยันเพิ่มข้อมูลอีก ' + parsedRows.length.toLocaleString('th-TH') + ' แถว ต่อจากฐานข้อมูลสินค้าเดิม?';
+    if (!confirm(msg)) return;
+    impBtn.disabled = true;
+    try {
+      var BATCH = 1500;
+      var totalBatches = Math.max(1, Math.ceil(parsedRows.length / BATCH));
+      var nextPartIdx = 0;
+      for (var b = 0; b < totalBatches; b++) {
+        var slice = parsedRows.slice(b * BATCH, (b + 1) * BATCH);
+        var isLast = b === totalBatches - 1;
+        stEl.textContent = 'กำลังนำเข้าชุดที่ ' + (b + 1) + ' / ' + totalBatches + ' (' + Math.min(parsedRows.length, (b + 1) * BATCH).toLocaleString('th-TH') + ' / ' + parsedRows.length.toLocaleString('th-TH') + ' แถว)…';
+        var res = await call('productDbSave', {
+          mode: b === 0 ? mode : 'append',
+          partIndex: b === 0 ? 0 : nextPartIdx,
+          rows: slice,
+          finalize: isLast,
+          fileName: parsedFileName
+        });
+        if (res && typeof res.nextPartIndex === 'number') nextPartIdx = res.nextPartIndex;
+      }
+      stEl.textContent = 'นำเข้าฐานข้อมูลสินค้าสำเร็จ (' + parsedRows.length.toLocaleString('th-TH') + ' แถว)';
+      toast('นำเข้าฐานข้อมูลสินค้าสำเร็จ');
+      parsedRows = [];
+      fileEl.value = '';
+      if (prevWrap) prevWrap.classList.add('hidden');
+      prevMeta.textContent = '';
+      await window.pdbLoadPanel();
+    } catch (e) {
+      stEl.textContent = 'นำเข้าไม่สำเร็จ: ' + e.message;
+      toast('นำเข้าไม่สำเร็จ: ' + e.message, true);
+      impBtn.disabled = false;
+    }
+  });
+
+  if (clrBtn) {
+    clrBtn.addEventListener('click', async function () {
+      if (!S.me || S.me.role !== 'admin') return;
+      if (!confirm('ยืนยันล้างฐานข้อมูลสินค้ากลางทั้งหมด? (ระบบอื่นจะกลับไปใช้ข้อมูลสินค้าค้างสต็อกอัตโนมัติ)')) return;
+      clrBtn.disabled = true;
+      try {
+        await call('productDbClear');
+        toast('ล้างฐานข้อมูลสินค้าแล้ว');
+        stEl.textContent = 'ล้างฐานข้อมูลสินค้าเรียบร้อยแล้ว';
+        await window.pdbLoadPanel();
+      } catch (e) {
+        toast('ล้างข้อมูลไม่สำเร็จ: ' + e.message, true);
+        clrBtn.disabled = false;
+      }
+    });
+  }
+
+  async function savePdbCfg() {
+    if (!S.me || S.me.role !== 'admin') return;
+    if (saveCfgBtn) saveCfgBtn.disabled = true;
+    if (cfgSt) cfgSt.textContent = 'กำลังบันทึก…';
+    try {
+      var res = await call('productDbSaveConfig', {
+        expiry: srcExp ? srcExp.value : 'product_db',
+        barcode: srcBc ? srcBc.value : 'product_db'
+      });
+      if (cfgSt) cfgSt.textContent = 'บันทึกการตั้งค่าแหล่งข้อมูลแล้ว';
+      toast('บันทึกแหล่งข้อมูลสินค้าแล้ว');
+      var info = await call('productDbInfo');
+      renderPdbInfo(info);
+    } catch (e) {
+      if (cfgSt) cfgSt.textContent = 'บันทึกไม่สำเร็จ: ' + e.message;
+      toast('บันทึกไม่สำเร็จ: ' + e.message, true);
+    } finally {
+      if (saveCfgBtn) saveCfgBtn.disabled = false;
+    }
+  }
+
+  if (saveCfgBtn) saveCfgBtn.addEventListener('click', savePdbCfg);
+  if (useAllBtn) useAllBtn.addEventListener('click', function () {
+    if (srcExp) srcExp.value = 'product_db';
+    if (srcBc) srcBc.value = 'product_db';
+    savePdbCfg();
+  });
+  if (useLegBtn) useLegBtn.addEventListener('click', function () {
+    if (srcExp) srcExp.value = 'legacy';
+    if (srcBc) srcBc.value = 'legacy';
+    savePdbCfg();
+  });
+
+  if (sBtn) sBtn.addEventListener('click', pdbSearch);
+  if (sBranch) sBranch.addEventListener('change', pdbSearch);
+  if (sInput) sInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); pdbSearch(); } });
 })();

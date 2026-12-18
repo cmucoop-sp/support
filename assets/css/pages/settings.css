@@ -519,3 +519,32 @@ input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(10
 .bk-cat-name{font-weight:600;color:var(--ink,#171717)}
 .bk-cat-sub{font-size:12px;color:var(--muted,#737373)}
 @media (max-width:680px){.bk-cat-grid{grid-template-columns:1fr}}
+
+/* === ฐานข้อมูลสินค้ากลาง (st-products) === */
+.pdb-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.pdb-kpi{background:#fafafa;border:1px solid #e4e4e7;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.pdb-kpi span{font-size:12px;color:#71717a}
+.pdb-kpi strong{font-size:20px;font-weight:700;color:#18181b;font-variant-numeric:tabular-nums;line-height:1.25;word-break:break-word}
+.pdb-kpi small{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdb-upload-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.pdb-upload-bar input[type="file"]{max-width:300px}
+.pdb-upload-bar select{min-height:36px;padding:6px 10px;border:1px solid #d4d4d8;border-radius:8px;background:#fff;font-size:13px}
+.pdb-src-list{display:grid;gap:10px}
+.pdb-src-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 14px;border:1px solid #e4e4e7;border-radius:10px;background:#fafafa}
+.pdb-src-info{display:flex;flex-direction:column;gap:3px;min-width:220px;flex:1}
+.pdb-src-info strong{font-size:14px;color:#18181b}
+.pdb-src-info .muted{font-size:12.5px}
+.pdb-src-row select{min-height:38px;min-width:230px;padding:6px 10px;border:1px solid #d4d4d8;border-radius:8px;background:#fff;font-size:13.5px}
+.pdb-badge{display:inline-flex;align-items:center;width:fit-content;margin-top:4px;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600;background:#f4f4f5;color:#52525b}
+.pdb-badge.on{background:#f3e8ff;color:#6b21a8}
+.pdb-badge.legacy{background:#fef3c7;color:#92400e}
+.pdb-search-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pdb-search-bar input{flex:1;min-width:220px}
+.pdb-search-bar select{min-width:140px;min-height:38px;padding:6px 10px;border:1px solid #d4d4d8;border-radius:8px;background:#fff}
+.pdb-table-wrap{overflow-x:auto;border:1px solid #e4e4e7;border-radius:10px;max-height:360px;overflow-y:auto}
+.pdb-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.pdb-table th{position:sticky;top:0;background:#fafafa;color:#52525b;font-weight:600;padding:8px 10px;border-bottom:1px solid #e4e4e7;text-align:left;white-space:nowrap}
+.pdb-table td{padding:7px 10px;border-bottom:1px solid #f4f4f5;color:#18181b;vertical-align:top}
+.pdb-table th.num,.pdb-table td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pdb-table tbody tr:last-child td{border-bottom:0}
+@media (max-width:760px){.pdb-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pdb-src-row select{width:100%}}

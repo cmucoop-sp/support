@@ -60,7 +60,7 @@ var S = { token: '', me: null, initSp: '' };
   if (m) {
     try { S.token = decodeURIComponent(m[1]); sessionStorage.setItem('pm_tok', S.token); } catch (e) {}
   } else {
-    try { S.token = sessionStorage.getItem('pm_tok') || ''; } catch (e) {}
+    try { S.token = sessionStorage.getItem('pm_tok') || localStorage.getItem('pm_tok') || ''; if (S.token) sessionStorage.setItem('pm_tok', S.token); } catch (e) {}
   }
   if (m || sp) {
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
@@ -286,34 +286,20 @@ async function doLogin() {
   try {
     var r = await call('login', u, p);
     S.token = r.token;
-    try { sessionStorage.setItem('pm_tok', r.token); sessionStorage.setItem('pm_me', JSON.stringify(r)); } catch (e) {}
+    try { localStorage.removeItem('pm_autolink'); localStorage.removeItem('pm_tok'); sessionStorage.setItem('pm_tok', r.token); sessionStorage.setItem('pm_me', JSON.stringify(r)); } catch (e) {}
     $('#lgPass').value = '';
     await startApp(r);
   } catch (e) { $('#lgErr').textContent = e.message; $('#lgPass').value = ''; }
   $('#lgBtn').disabled = false;
 }
 $('#lgBtn').addEventListener('click', doLogin);
-$('#lgForgot').addEventListener('click', function (e) {
-  e.preventDefault(); $('#rcBox').classList.toggle('hidden');
-  if (!$('#rcBox').classList.contains('hidden')) { $('#rcUser').value = $('#lgUser').value.trim(); $('#rcCode').focus(); }
-});
-$('#rcBtn').addEventListener('click', async function () {
-  this.disabled = true; $('#lgErr').textContent = '';
-  try {
-    await call('recoverAdmin', $('#rcUser').value.trim(), $('#rcCode').value, $('#rcPass').value);
-    $('#lgUser').value = $('#rcUser').value.trim();
-    ['#rcCode', '#rcPass'].forEach(function (x) { $(x).value = ''; });
-    $('#rcBox').classList.add('hidden');
-    $('#lgErr').textContent = 'ตั้งรหัสผ่านใหม่แล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่';
-    $('#lgPass').focus();
-  } catch (e) { $('#lgErr').textContent = e.message; }
-  this.disabled = false;
-});
+
 $('#lgPass').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
 $('#lgUser').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#lgPass').focus(); });
 document.querySelectorAll('#btnLogout,.js-logout').forEach(function (b) {
   b.addEventListener('click', async function () {
     try { await call('logout'); } catch (e) {}
+    try { localStorage.removeItem('pm_autolink'); localStorage.removeItem('pm_tok'); localStorage.removeItem('pm_me'); } catch (e) {}
     showLogin('');
   });
 });
@@ -339,19 +325,87 @@ function linkParams() {
     catch (e) { res({}); }
   });
 }
+function applyPerUserManifest(u, k, dispName) {
+  try {
+    var linkEl = document.querySelector('link[rel="manifest"]');
+    if (!linkEl) return;
+    var base = location.origin + location.pathname;
+    var startUrl = base + '?u=' + encodeURIComponent(u) + '&k=' + encodeURIComponent(k);
+    var label = dispName ? ('CMUCOOP · ' + dispName) : 'CMUCOOP SUPPORT';
+    var m = {
+      name: label,
+      short_name: dispName ? dispName.slice(0, 18) : 'CMUCOOP',
+      start_url: startUrl,
+      scope: base.replace(/[^/]*$/, ''),
+      display: 'standalone',
+      background_color: '#ffffff',
+      theme_color: '#6b3fa0',
+      icons: [
+        { src: new URL('assets/images/pwa-icon-192.png', location.href).href, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+        { src: new URL('assets/images/pwa-icon-512.png', location.href).href, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+      ]
+    };
+    var blob = new Blob([JSON.stringify(m)], { type: 'application/manifest+json' });
+    linkEl.href = URL.createObjectURL(blob);
+  } catch (_) {}
+}
+function saveAutoLink(u, k, token, me) {
+  try {
+    localStorage.setItem('pm_autolink', JSON.stringify({ u: u, k: k }));
+    localStorage.setItem('pm_tok', token);
+    sessionStorage.setItem('pm_tok', token);
+    if (me && me.role) {
+      localStorage.setItem('pm_me', JSON.stringify(me));
+      sessionStorage.setItem('pm_me', JSON.stringify(me));
+    }
+  } catch (_) {}
+}
+function readAutoLink() {
+  try {
+    var raw = localStorage.getItem('pm_autolink');
+    if (!raw) return null;
+    var obj = JSON.parse(raw);
+    return (obj && obj.u && obj.k) ? obj : null;
+  } catch (_) { return null; }
+}
 (async function init() {
   var q = await linkParams();
-  if (q.u && q.k) {                               // เข้าด้วยลิงก์ที่ Admin ออกให้
+  if (q.u && q.k) {                               // เข้าด้วยลิงก์ที่ Admin ออกให้ หรือเปิดจากแอพแยกรายผู้ใช้
     try {
       var r = await call('loginByLink', q.u, q.k);
       S.token = r.token;
-      try { sessionStorage.setItem('pm_tok', r.token); } catch (e) {}
+      saveAutoLink(q.u, q.k, r.token, r);
+      applyPerUserManifest(q.u, q.k, r.name || q.u);
+      try { history.replaceState(null, '', location.pathname); } catch (_) {}
       await startApp(r); return;
-    } catch (e) { showLogin(e.message); return; }
+    } catch (e) {
+      try { localStorage.removeItem('pm_autolink'); localStorage.removeItem('pm_tok'); } catch (_) {}
+      showLogin(e.message); return;
+    }
   }
   if (S.token) {                                  // กู้เซสชันเดิมทันทีโดยไม่กะพริบหน้าล็อกอิน
-    try { var me = await call('whoami'); await startApp(me); return; }
-    catch (e) { showLogin(e.message); return; }
+    try {
+      var me = await call('whoami');
+      var savedL = readAutoLink();
+      if (savedL) applyPerUserManifest(savedL.u, savedL.k, me.name || savedL.u);
+      await startApp(me); return;
+    } catch (e) {
+      S.token = '';
+      try { sessionStorage.removeItem('pm_tok'); localStorage.removeItem('pm_tok'); } catch (_) {}
+    }
+  }
+  var autoL = readAutoLink();
+  if (autoL) {                                    // เข้าสู่ระบบอัตโนมัติทุกครั้งที่เปิดแอพสำหรับบัญชีไม่มีรหัสผ่าน
+    try {
+      var r2 = await call('loginByLink', autoL.u, autoL.k);
+      S.token = r2.token;
+      saveAutoLink(autoL.u, autoL.k, r2.token, r2);
+      applyPerUserManifest(autoL.u, autoL.k, r2.name || autoL.u);
+      await startApp(r2); return;
+    } catch (e2) {
+      try { localStorage.removeItem('pm_autolink'); localStorage.removeItem('pm_tok'); } catch (_) {}
+      showLogin(e2.message); return;
+    }
   }
   showLogin('');
 })();
